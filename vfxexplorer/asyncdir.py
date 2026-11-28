@@ -26,12 +26,12 @@ def list_subdirs(path, show_hidden=False):
                     continue
                 out.append(d.name)
     except OSError:
-        return []
+        return None          # no se pudo leer (NAS arrancando o caído): no es «carpeta vacía»; se reintenta
     return sorted(out, key=str.lower)
 
 
 class AsyncLister(QObject):
-    done = Signal(str, list)          # ruta, subcarpetas
+    done = Signal(str, object)        # ruta, subcarpetas (None: no se pudo leer)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -45,7 +45,10 @@ class AsyncLister(QObject):
         def work():
             names = list_subdirs(path, show_hidden)
             self.busy.discard(path)
-            self.done.emit(path, names)
+            try:
+                self.done.emit(path, names)
+            except RuntimeError:             # la ventana ya se cerró
+                pass
         threading.Thread(target=work, daemon=True).start()
 
 

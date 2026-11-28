@@ -107,9 +107,11 @@ class FastPathTests(unittest.TestCase):
     def test_one_task_no_cache_handoff(self):
         tree = ast.parse((ROOT / 'vfxexplorer/imaging.py').read_text())
         manager = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'ThumbManager')
-        get = next(n for n in manager.body if isinstance(n, ast.FunctionDef) and n.name == 'get')
-        names = [n.id for n in ast.walk(get) if isinstance(n, ast.Name)]
-        self.assertEqual(names.count('ThumbTask'), 1)
+        # una sola etapa: get() encola el pedido y una sola tarea por thumbnail lo resuelve (cola «lo último
+        # primero»: _want_thumb arranca un _PullThumbTask solo para pedidos nuevos, nunca otra etapa de caché)
+        want = next(n for n in manager.body if isinstance(n, ast.FunctionDef) and n.name == '_want_thumb')
+        names = [n.id for n in ast.walk(want) if isinstance(n, ast.Name)]
+        self.assertEqual(names.count('_PullThumbTask'), 1)
         attrs = [n.attr for n in ast.walk(manager) if isinstance(n, ast.Attribute)]
         self.assertNotIn('cache_pool', attrs)
         self.assertNotIn('_cache_miss', attrs)
@@ -141,6 +143,35 @@ class FastPathTests(unittest.TestCase):
                 media_process.shutdown()
                 for t in threads: t.join(3)
         self.assertFalse(mp.active_children())
+
+
+class ThumbQueueTests(unittest.TestCase):
+    def test_latest_screen_first_in_paint_order_without_duplicates(self):
+        import time as _t
+        from types import SimpleNamespace
+        from vfxexplorer import imaging
+        started = []
+
+        class Pool:
+            def start(self, task, *a):
+                started.append(task)
+        pool = Pool()
+        m = SimpleNamespace(storage_pools=SimpleNamespace(for_path=lambda p: pool), settings={}, _epoch=0,
+                            _prio=0, _pass=0, _pass_t=0.0, _want={}, _heaps={},
+                            _want_lock=imaging.threading.Lock())
+        want = lambda k, bump=False: imaging.ThumbManager._want_thumb(m, k, SimpleNamespace(path='/n/' + k), bump)
+        take = lambda: imaging.ThumbManager._take_thumb(m, pool)
+        for k in ('a', 'b', 'c'):              # primera pantalla
+            want(k)
+        _t.sleep(.06)
+        for k in ('x', 'y'):                   # pantalla nueva tras el scroll
+            want(k)
+        _t.sleep(.06)
+        want('b', True)                        # «b» vuelve a verse: sube
+        want('z', True)                        # «z» ya lo está haciendo un hilo: nada
+        self.assertEqual(len(started), 5)      # una tarea por pedido nuevo, ninguna duplicada
+        self.assertEqual([take()[0] for _ in range(5)], ['b', 'x', 'y', 'a', 'c'])
+        self.assertIsNone(take())
 
 if __name__ == '__main__':
     mp.freeze_support()

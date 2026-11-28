@@ -207,6 +207,39 @@ class MainWindow(QMainWindow):
         self.net_timer = QTimer(self, interval=4000, timeout=self._net_watch)
         self.net_timer.start()
         self._start_freeze_watch()
+        QTimer.singleShot(2500, self._prewarm_network_decoders)
+
+    def _prewarm_network_decoders(self):
+        """Los EXR/HDR del NAS se leen en un proceso aparte, que tarda en arrancar (en el exe, ~1 s). Si la
+        librería o alguna pestaña está en el NAS, se arranca uno ahora en segundo plano: así la primera carpeta
+        con EXR no espera ese arranque. Todo local: no se arranca nada."""
+        import threading
+        from .core import net_root
+        from .imaging import HAS_OIIO
+        if not HAS_OIIO:
+            return
+        paths = list(self.cfg.get("library_roots") or [])
+        for p in self.all_panes:
+            try:
+                paths += [t.get("path") or "" for t in p.tabs]
+            except Exception:
+                pass
+        roots = {}
+        for p in paths:
+            r = net_root(p) if p else None
+            if r:
+                roots.setdefault(r.casefold(), p)
+        if not roots:
+            return
+
+        def warm():
+            from . import media_process
+            for p in roots.values():
+                try:
+                    media_process.call("os", "getpid", (), preview=True, storage=p, _timeout=30)
+                except Exception:
+                    pass
+        threading.Thread(target=warm, daemon=True, name="VFX-decoder-prewarm").start()
 
     # ------------------------------------------------------------------ UI
     def _build(self):

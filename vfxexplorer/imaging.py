@@ -5,6 +5,7 @@ import os
 import json
 import time
 import hashlib
+import heapq
 import threading
 import subprocess
 from collections import OrderedDict
@@ -656,6 +657,25 @@ class ThumbTask(QRunnable):
         self.signals.done.emit(self.key, img, self.epoch)
 
 
+class _PullThumbTask(QRunnable):
+    """Un turno de un hilo de thumbnails: hace el pedido más reciente de su cola al momento de arrancar."""
+
+    def __init__(self, mgr, pool, settings, epoch):
+        super().__init__()
+        self.mgr, self.pool, self.settings, self.epoch = mgr, pool, settings, epoch
+
+    def run(self):
+        job = self.mgr._take_thumb(self.pool)
+        if job is None:
+            return
+        key, e = job
+        try:
+            img = load_thumbnail(e, self.settings, self.mgr.cache_dir, self.mgr.index)
+        except Exception:
+            img = QImage()
+        self.mgr.signals.done.emit(key, img, self.epoch)
+
+
 class VideoScrubTask(QRunnable):
     """Frame k de steps de un video (para el scrub de la grilla)."""
 
@@ -697,6 +717,17 @@ class ThumbManager(QObject):
         from .storage import RootPools
         self.storage_pools = RootPools(self.pool, self, max(1, int(cfg["threads"])))
         self._epoch = 0
+        # Cola «lo último pedido primero»: lo pedido último es lo que se está pintando ahora. Tras un scroll
+        # rápido, los thumbnails que quedaron en pantalla no esperan a las filas que pasaron de largo, y uno
+        # pendiente que vuelve a verse sube al frente. Los hilos toman el mejor pedido al arrancar (no hay
+        # referencias a tareas ya entregadas a Qt).
+        self._prio = 0            # orden de pedido
+        self._pass = 0            # «pasada de pintado»: pedidos seguidos (<40 ms) son la misma pantalla
+        self._pass_t = 0.0
+        self._want = {}           # key -> (rank, entry, pool)
+        self._heaps = {}          # pool -> heap de (rank, key); rank = (-pasada, orden): pantalla nueva
+                                  # primero y, dentro de ella, en el orden en que se pinta (arriba a abajo)
+        self._want_lock = threading.Lock()
         self.cache = OrderedDict()
         self.scaled = {}
         self.pending = set()
@@ -758,7 +789,9 @@ class ThumbManager(QObject):
         if pm is None:
             if key not in self.pending and key not in self.failed:
                 self.pending.add(key)
-                self.storage_pools.for_path(e.path).start(ThumbTask(key, e, dict(self.settings), self.cache_dir, self.index, self.signals, self._epoch))
+                self._want_thumb(key, e)
+            elif key in self.pending:
+                self._want_thumb(key, e, bump_only=True)  # sigue en pantalla: sube al frente de la cola
             return None
         self.cache.move_to_end(key)
         if w and h:
@@ -805,6 +838,35 @@ class ThumbManager(QObject):
             return s, f"{int(frac * 100)}%"
         return None, ""
 
+    def _want_thumb(self, key, e, bump_only=False):
+        pool = self.storage_pools.for_path(e.path)
+        with self._want_lock:
+            new = key not in self._want
+            if bump_only and new:                 # ya lo está haciendo un hilo: nada que mover
+                return
+            now = time.monotonic()
+            if now - self._pass_t > .04:
+                self._pass += 1
+            self._pass_t = now
+            self._prio += 1
+            rank = (-self._pass, self._prio)
+            self._want[key] = (rank, e, pool)
+            heapq.heappush(self._heaps.setdefault(pool, []), (rank, key))
+        if new:
+            pool.start(_PullThumbTask(self, pool, dict(self.settings), self._epoch))
+
+    def _take_thumb(self, pool):
+        """Desde un hilo de thumbnails: el pedido más reciente de esa cola (o None)."""
+        with self._want_lock:
+            heap = self._heaps.get(pool)
+            while heap:
+                rank, key = heapq.heappop(heap)
+                item = self._want.get(key)
+                if item is not None and item[0] == rank and item[2] is pool:
+                    del self._want[key]
+                    return key, item[1]
+            return None
+
     def has_failed(self, e):
         return self.key_for(e) in self.failed
 
@@ -822,6 +884,9 @@ class ThumbManager(QObject):
 
     def cancel_pending(self):
         self._epoch += 1
+        with self._want_lock:
+            self._want.clear()
+            self._heaps.clear()
         self.storage_pools.clear()
         self.pending.clear()
 

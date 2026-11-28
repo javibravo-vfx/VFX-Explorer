@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.61.5-fast-beta (review of 0.61.4-fast-beta)
+
+- Thumbnails: newest screen first. Each thumbnail thread takes, when it starts, the most recently requested thumbnail of its queue; requests painted together keep their order (top to bottom), and a pending thumbnail that scrolls back into view moves to the front. After a fast scroll, the thumbnails on screen no longer wait for every row that went past: with 40 ms network reads, the screen at the bottom fills in ~0.5 s instead of ~4.3 s (0.61.3) / ~5.1 s (0.62.6), with the same total throughput. Still one task per thumbnail (no cache stage), no duplicate decodes.
+- When a VFX Library root or an open tab is on a network drive, one network EXR/HDR decoder process starts in the background 2.5 s after launch, so the first EXR folder on the NAS doesn't wait for it. All local: nothing starts.
+- VFX Library tree (bug also in 0.61.3): a folder whose listing failed while the NAS was waking up was shown as empty or stayed on «loading…» forever (the listing signal could not carry the failure). A failed listing is now a failure, not an empty folder, and retries by itself (2, 4, 8… up to 30 s); listings find their folder as the tree shows it (fix from 0.62.5).
+- NAS stress test (`--nas-stress`, from the 0.62 beta) in the Windows build, required: 3 seeds with a real mapped SMB drive plus one run with a real window. Each test in the build now stops it on failure (pwsh only checked the last one).
+
 ## 0.61.4-fast-beta (experimental, based on 0.61.3)
 
 - Restore the original single-stage thumbnail path, using the existing v2 disk cache; known network file and sequence stamps can hit the cache without stat on the source.
