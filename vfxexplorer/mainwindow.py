@@ -212,7 +212,7 @@ class MainWindow(QMainWindow):
     def _prewarm_network_decoders(self):
         """Los EXR/HDR del NAS se leen en un proceso aparte, que tarda en arrancar (en el exe, ~1 s). Si la
         librería o alguna pestaña está en el NAS, se arranca uno ahora en segundo plano: así la primera carpeta
-        con EXR no espera ese arranque. Todo local: no se arranca nada."""
+        con EXR no espera ese arranque. Disco local, SMB loopback o mapeo desconocido: no se precalienta."""
         import threading
         from .core import net_root
         from .imaging import HAS_OIIO
@@ -224,19 +224,22 @@ class MainWindow(QMainWindow):
                 paths += [t.get("path") or "" for t in p.tabs]
             except Exception:
                 pass
-        roots = {}
-        for p in paths:
-            r = net_root(p) if p else None
-            if r:
-                roots.setdefault(r.casefold(), p)
-        if not roots:
+        if not any(paths):
             return
 
         def warm():
             from . import media_process
-            for p in roots.values():
+            from .storage import should_prewarm
+            seen = set()
+            # All classification, including GetDriveType/WNetGetConnection, is off the GUI thread.
+            for p in paths:
                 try:
-                    media_process.call("os", "getpid", (), preview=True, storage=p, _timeout=30)
+                    r = net_root(p) if p else None
+                    if not r or r.casefold() in seen:
+                        continue
+                    seen.add(r.casefold())
+                    if should_prewarm(r):
+                        media_process.call("os", "getpid", (), preview=True, storage=p, _timeout=30)
                 except Exception:
                     pass
         threading.Thread(target=warm, daemon=True, name="VFX-decoder-prewarm").start()

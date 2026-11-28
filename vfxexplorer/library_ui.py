@@ -115,6 +115,7 @@ class LibrarySidebar(QWidget):
         self._lister = AsyncLister(self)
         self._lister.done.connect(self._listed)
         self._retries = {}                        # carpeta -> reintentos (lecturas que fallaron, NAS arrancando)
+        self._retry_tickets = {}                  # un solo timer vigente por carpeta, nunca referencias a items
         self.tree = LibTree(app, self._item, self._expand)
         self.tree.setIconSize(app.icons.folder(None, 18).size())
         self.tree.itemExpanded.connect(self._expand)
@@ -296,6 +297,8 @@ class LibrarySidebar(QWidget):
         return [r for r in (self.app.cfg["library_roots"] or []) if r]
 
     def reload(self):
+        self._retries.clear()
+        self._retry_tickets.clear()               # timers de la versión anterior del árbol: no-op
         cur = self.tree._trace_path
         self.tree.clear()
         roots = self.roots()
@@ -421,37 +424,56 @@ class LibrarySidebar(QWidget):
             it = nxt
         return it
 
+    def _cancel_retry(self, key):
+        self._retry_tickets.pop(key, None)
+        self._retries.pop(key, None)
+
     def _retry_later(self, path):
-        """Una lectura que falló (el NAS todavía arrancando): se vuelve a pedir sola, cada vez más espaciado."""
-        n = self._retries.get(_nk(path), 0)
-        if n >= 8:                                 # no hubo caso: se saca el «loading…» (se reintenta al reabrir)
+        """Una lectura fallida: un solo reintento programado, con backoff acotado."""
+        key = _nk(path)
+        if key in self._retry_tickets:
+            return
+        n = self._retries.get(key, 0)
+        if n >= 8:                                 # se reintenta al reabrir
             it = self._find(path)
             if it is not None:
                 for i in reversed(range(it.childCount())):
                     if not it.child(i).data(0, Qt.UserRole):
                         it.takeChild(i)
-            self._retries.pop(_nk(path), None)
+                it.setData(0, Qt.UserRole + 1, False)
+            self._cancel_retry(key)
             return
-        self._retries[_nk(path)] = n + 1
-        QTimer.singleShot(int(min(30, 2 ** (n + 1)) * 1000), self, lambda p=path: self._retry(p))
+        self._retries[key] = n + 1
+        ticket = object()                          # único incluso si la misma ruta falla de nuevo
+        self._retry_tickets[key] = ticket
+        QTimer.singleShot(int(min(30, 2 ** (n + 1)) * 1000), self,
+                          lambda p=path, t=ticket: self._retry(p, t))
 
-    def _retry(self, path):
+    def _retry(self, path, ticket):
+        key = _nk(path)
+        if self._retry_tickets.get(key) is not ticket:
+            return                                 # éxito, recarga o un ciclo nuevo: no tocar el NAS
+        self._retry_tickets.pop(key, None)
         it = self._find(path)
         if it is not None and (it.isExpanded() or any(not it.child(i).data(0, Qt.UserRole)
                                                       for i in range(it.childCount()))):
             self._lister.request(path)
+        else:
+            self._cancel_retry(key)
 
     def _listed(self, path, dirs):
         it = self._find(path)
         if it is None:
+            self._cancel_retry(_nk(path))
             return
         if dirs is None:                           # la lectura falló (NAS arrancando o caído)
             real = any(it.child(i).data(0, Qt.UserRole) for i in range(it.childCount()))
             if not real:                           # nada que mostrar todavía: se puede volver a abrir
                 it.setData(0, Qt.UserRole + 1, False)
-            self._retry_later(path)                # y se reintenta solo (el «loading…» queda mientras tanto)
+            self._retry_later(path)                # el «loading…» queda mientras tanto
             return
-        self._retries.pop(_nk(path), None)
+        self._cancel_retry(_nk(path))              # una respuesta real invalida cualquier timer pendiente
+        it.setData(0, Qt.UserRole + 1, True)       # evitar otro listado por sync/expand tras la recuperación
         # lo que llega de la red no corre la vista: queda quieta la primera carpeta visible
         top = self.tree.itemAt(0, 0)
         self._anchored(top, lambda: self._fill(it, path, [d for d in dirs if not d.startswith(".")]))

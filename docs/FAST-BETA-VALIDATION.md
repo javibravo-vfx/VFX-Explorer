@@ -17,3 +17,12 @@ This is not full offline-library support: no persistent listing database; a fail
 - Acceptance: no material scroll or thumbnail throughput regression from 0.61.3 on the user's normal active NAS workloads; no native crash or blocking UI during wake. If this is not met, keep 0.61.3 and investigate the measured workload before adding more architecture.
 
 Linux execution here covers the seven focused tests (including real concurrent preview processes with a mock initializer and simulated images for cache logic) and two existing process transport tests. It cannot execute Qt, OIIO or the Windows EXE.
+
+## Follow-up: 0.61.6-fast-beta
+
+This revision is based on Claude's 0.61.5-fast-beta (b9d85f3), not on 0.62.x. The previous sections describe the original 0.61.4 experiment and its historical CI configuration; the current 0.61.5/0.61.6 workflow includes required packaged NAS stress runs and a Windows SMB mapping fixture. Keep newest-screen-first scheduling and run equivalent A/B tests with 0.61.3, 0.61.5 and 0.61.6.
+
+- New regression tests: stale thumbnail pulls cannot consume a new epoch, including the same file requeued; prewarm is off the GUI thread, deduplicated and skips local SMB/unknown mappings; obsolete retry timers cannot rescan after success or reload; backoff coalesces duplicate failures and stops after eight retries.
+- Local run: 17 fast-storage tests + one media-process and one media-transport test passed. Without PySide6 the queue tests execute the exact source methods with doubles; the retry and prewarm scheduling tests use deterministic doubles. No actual Qt event loop or native OIIO decoding was tested here. The general core suite could not import PySide6.
+- No new performance measurements: verify actual first-screen, fast-scroll and warm/cold cache timings on Windows. Confirm local mapped-drive startup creates no eager decoder for known local hostnames, and that remote roots still prewarm. Unknown mappings are left to on-demand decoding; host aliases not recognized by local_names() may still be treated as remote.
+- The original global thumbnail cancellation, stale heap entries, directory scan lifecycle and native Qt crash investigation are unchanged. Retry ticket invalidation does not abort an already running filesystem read. Do not merge until physical NAS tests pass.

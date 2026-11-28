@@ -665,7 +665,7 @@ class _PullThumbTask(QRunnable):
         self.mgr, self.pool, self.settings, self.epoch = mgr, pool, settings, epoch
 
     def run(self):
-        job = self.mgr._take_thumb(self.pool)
+        job = self.mgr._take_thumb(self.pool, self.epoch)
         if job is None:
             return
         key, e = job
@@ -852,12 +852,15 @@ class ThumbManager(QObject):
             rank = (-self._pass, self._prio)
             self._want[key] = (rank, e, pool)
             heapq.heappush(self._heaps.setdefault(pool, []), (rank, key))
+            epoch = self._epoch
         if new:
-            pool.start(_PullThumbTask(self, pool, dict(self.settings), self._epoch))
+            pool.start(_PullThumbTask(self, pool, dict(self.settings), epoch))
 
-    def _take_thumb(self, pool):
-        """Desde un hilo de thumbnails: el pedido más reciente de esa cola (o None)."""
+    def _take_thumb(self, pool, epoch):
+        """El pedido más reciente de la misma generación; un turno viejo no roba uno nuevo."""
         with self._want_lock:
+            if epoch != self._epoch:
+                return None
             heap = self._heaps.get(pool)
             while heap:
                 rank, key = heapq.heappop(heap)
@@ -883,8 +886,8 @@ class ThumbManager(QObject):
         self.ready.emit(key)
 
     def cancel_pending(self):
-        self._epoch += 1
         with self._want_lock:
+            self._epoch += 1
             self._want.clear()
             self._heaps.clear()
         self.storage_pools.clear()

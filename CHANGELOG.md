@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.61.6-fast-beta (focused follow-up to 0.61.5-fast-beta)
+
+- Thumbnail queue: bind each pull task to its generation, and check that generation under the same queue lock used to cancel pending jobs. A stale runnable cannot consume a new folder's request. Retain newest-screen-first priority, one-stage loading, and the existing worker counts.
+- Decoder prewarm: classify roots on the background thread, deduplicate roots, and skip local SMB hosts and unknown mappings. No share/file verification is performed for prewarm; actual decoding still verifies file identity and falls back to isolation when needed.
+- Library tree: coalesce retry timers per path, invalidate old tickets on success/reload/removal, clear abandoned retry state, and mark successful listings as loaded. Retain 2/4/8/16/30-second backoff and the eight-retry limit.
+- Add regression coverage to the existing CI test suite. No changes to cache format, decoder transport, viewer, layout, or stress-test thresholds. Windows EXE and physical NAS validation remain pending for this revision.
+
 ## 0.61.5-fast-beta (review of 0.61.4-fast-beta)
 
 - Thumbnails: newest screen first. Each thumbnail thread takes, when it starts, the most recently requested thumbnail of its queue; requests painted together keep their order (top to bottom), and a pending thumbnail that scrolls back into view moves to the front. After a fast scroll, the thumbnails on screen no longer wait for every row that went past: with 40 ms network reads, the screen at the bottom fills in ~0.5 s instead of ~4.3 s (0.61.3) / ~5.1 s (0.62.6), with the same total throughput. Still one task per thumbnail (no cache stage), no duplicate decodes.

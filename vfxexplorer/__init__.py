@@ -1,4 +1,4 @@
 """VFX Explorer — explorador de archivos liviano y portable pensado para VFX."""
 
 APP_NAME = "VFX Explorer"
-VERSION = "0.61.5-fast-beta"
+VERSION = "0.61.6-fast-beta"

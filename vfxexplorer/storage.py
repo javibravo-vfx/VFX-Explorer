@@ -108,6 +108,28 @@ def _mapped_unc(letter):
     return None
 
 
+def should_prewarm(root):
+    """Optional startup optimization; never resolve a file or touch a share.
+
+    Run only on a background worker. A local or unknown mapping needs no eager
+    process; actual decodes still use native_read_path's file-level checks and
+    fall back to isolation if needed.
+    """
+    if not root:
+        return False
+    if not IS_WIN:
+        return True  # simulated network roots (tests)
+    try:
+        parts = unc_parts(root)
+        if not parts:
+            if len(root) != 2 or root[1] != ':':
+                return False
+            parts = unc_parts(_mapped_unc(root.upper()))
+        return bool(parts and parts[0].casefold().rstrip('.') not in local_names())
+    except (OSError, ValueError, TypeError, ImportError, AttributeError):
+        return False  # unknown: leave startup to the first actual decode
+
+
 def _share_path(share):
     # Read local server configuration only; no remote RPC or elevation.
     import winreg
