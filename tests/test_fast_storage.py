@@ -27,7 +27,7 @@ class FakeImage:
 
 
 def thumbnail_functions():
-    tree = ast.parse((ROOT / 'vfxexplorer/imaging.py').read_text())
+    tree = ast.parse((ROOT / 'vfxexplorer/imaging.py').read_text(encoding='utf-8'))
     functions = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('_thumb_cache_path', 'load_thumbnail')]
     ns = {'os': os, 'hashlib': hashlib, 'QImage': FakeImage, 'net_root': core.net_root,
           'VIDEO_EXTS': core.VIDEO_EXTS, 'QT_FAST': set(), 'OIIO_EXTS': set(), 'HAS_OIIO': False}
@@ -105,7 +105,7 @@ class FastPathTests(unittest.TestCase):
                 core._NET.pop(self.tmp.name, None)
 
     def test_one_task_no_cache_handoff(self):
-        tree = ast.parse((ROOT / 'vfxexplorer/imaging.py').read_text())
+        tree = ast.parse((ROOT / 'vfxexplorer/imaging.py').read_text(encoding='utf-8'))
         manager = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'ThumbManager')
         # una sola etapa: get() encola el pedido y una sola tarea por thumbnail lo resuelve (cola «lo último
         # primero»: _want_thumb arranca un _PullThumbTask solo para pedidos nuevos, nunca otra etapa de caché)
