@@ -1,0 +1,19 @@
+# 0.61.4-fast-beta — comparative validation
+
+This is a separate experiment based on the 0.61.3 source, not an upgrade of 0.62.6. Use branch `beta-0.61-fast`, do not merge to main or tag a stable release before testing.
+
+## Why
+0.62.6 dispatches remote thumbnails through a four-thread cache-only queue and, on a miss, a GUI signal to a three-thread root pool. The latter checks the cache again and only two isolated OIIO preview slots are available per root. 0.61.3 has one stage and four threads by default. The new variant retains one stage, one queue per root and the configured thread count. Cache hits use the original v2 signature and the metadata from the current listing. Local thumbnails still use the original direct route. OIIO is isolated on network cache misses only; verified loopback paths can bypass IPC. Cold remote OIIO decoding and initial process startup still incur overhead. Preview process count is capped at 16, idle processes at four globally; local SMB may still need file identity verification on cold decodes.
+
+## Limits
+This is not full offline-library support: no persistent listing database; a failed refresh of the same directory keeps its displayed entries. A newly visited directory needs a real read. If all workers for a single root are blocked, even its cache hits may queue until a worker frees; another root has its own pool. The original directory scan lifecycle, periodic live refresh policy, global thumbnail cancellation, and some synchronous UI/file operations remain. The native Qt crash is not proven fixed. A drive mapping is classified for the session; restart after remapping. Cached snapshot stamps reflect the last scan and may be stale until refresh. If cache lives on a remote portable install, it is still remote; use the normal local executable/data folder for these comparisons.
+
+## Tests before publishing
+- CI: existing `test_core.py`, `test_fast_storage.py`, `test_media_process.py`, `test_media_transport.py`; packaged `--selftest` and `--nas-selftest` must pass. The real SMB loopback fixture is optional in the copied selftest, not configured by this workflow; simulated network does not validate physical NAS or mapping.
+- In Windows run 0.61.3 and 0.61.4-fast-beta from separate local folders with identical settings (threads, resolution, grid size, live refresh). Preserve a copy of VFXExplorer_data. Do not let both apps share a writable cache at once.
+- For warm cache, copy the same known populated thumbs directory into both profiles (or warm each on the same directory). For cold cache, use copies of profiles with only thumbs emptied. Use same files and repeat at least three times; alternate app order to reduce SMB/OS cache bias.
+- In a folder with hundreds of JPG/PNG and separately EXR/HDR, scroll the same distance at the same speed; record time for first visible thumbnail, time for last visible thumbnail, and count of visible thumbnails loaded after 1, 2 and 5 seconds. Screen recording at 60 fps helps compare. Check CPU/RAM and first vs subsequent native decoder startup. Compare to 0.61.3 and 0.62.6.
+- Repeat on local SSD, local SMB mapping T:, and actual E: NAS. Test rapid folder changes, wake-up, repeated sleep/wake, disconnect/reconnect, and mixed local/NAS browsing. UI must remain responsive. Test cold and warm cache independently. Capture crash.log and Windows WER if anything closes.
+- Acceptance: no material scroll or thumbnail throughput regression from 0.61.3 on the user's normal active NAS workloads; no native crash or blocking UI during wake. If this is not met, keep 0.61.3 and investigate the measured workload before adding more architecture.
+
+Linux execution here covers the seven focused tests (including real concurrent preview processes with a mock initializer and simulated images for cache logic) and two existing process transport tests. It cannot execute Qt, OIIO or the Windows EXE.

@@ -735,7 +735,7 @@ class Viewer(QWidget):
             self.canvas.update()
             from .asyncdir import run_async
             run_async(lambda: self._prepare(e, keep_layers),
-                      lambda r: tok == self._load_token and self._start(e, r, keep_layers, start), self)
+                      lambda r: tok == self._load_token and self._start(e, r or {"layers": [], "info": None, "err": None}, keep_layers, start), self)
             return
         self._start(e, self._prepare(e, keep_layers), keep_layers, start)
 

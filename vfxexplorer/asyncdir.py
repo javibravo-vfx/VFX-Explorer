@@ -5,7 +5,7 @@ varios segundos en contestar y la interfaz no tiene que trabarse)."""
 import os
 import threading
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, Signal, Qt, Slot
 
 
 def list_subdirs(path, show_hidden=False):
@@ -49,10 +49,35 @@ class AsyncLister(QObject):
         threading.Thread(target=work, daemon=True).start()
 
 
+class _AsyncResult(QObject):
+    sig = Signal(object)
+
+    def __init__(self, owner, callback):
+        super().__init__(owner)
+        self.callback = callback
+        self.sig.connect(self.deliver, Qt.QueuedConnection)
+
+    @Slot(object)
+    def deliver(self, result):
+        try:
+            self.callback(result)
+        finally:
+            self.deleteLater()
+
+
 def run_async(fn, callback, owner):
-    """Corre fn() en otro hilo y llama callback(resultado) en el hilo de la interfaz."""
-    class _S(QObject):
-        sig = Signal(object)
-    s = _S(owner)
-    s.sig.connect(lambda r: (callback(r), s.deleteLater()))
-    threading.Thread(target=lambda: s.sig.emit(fn()), daemon=True).start()
+    """Deliver only on the Qt owner's thread; ignore a destroyed receiver."""
+    s = _AsyncResult(owner, callback)
+    def work():
+        try:
+            result = fn()
+        except Exception:
+            # Preserve the thread exception in crash.log, but release the receiver.
+            import sys
+            sys.excepthook(*sys.exc_info())
+            result = None
+        try:
+            s.sig.emit(result)
+        except RuntimeError:
+            pass
+    threading.Thread(target=work, daemon=True).start()

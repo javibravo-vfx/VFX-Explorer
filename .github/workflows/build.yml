@@ -2,7 +2,7 @@ name: Build Windows
 
 on:
   push:
-    branches: [main]
+    branches: [main, beta-0.61-fast]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -29,7 +29,14 @@ jobs:
       - name: Tests
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python tests/test_core.py
+        run: |
+          python tests/test_core.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/test_fast_storage.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/test_media_process.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/test_media_transport.py
 
       - name: Compilar exe portable
         run: >
@@ -65,6 +72,13 @@ jobs:
           $p = Start-Process -FilePath "dist\VFXExplorer\VFXExplorer.exe" -ArgumentList "--selftest","--require-ffmpeg" -Wait -PassThru
           Get-Content "$env:TEMP\vfxexplorer_selftest.log"
           if ($p.ExitCode -ne 0) { throw "selftest falló ($($p.ExitCode))" }
+
+      - name: NAS decoder selftest (mandatory)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\VFXExplorer\VFXExplorer.exe" -ArgumentList "--nas-selftest" -Wait -PassThru
+          Get-Content "$env:TEMP\vfxexplorer_nas_selftest.log"
+          if ($p.ExitCode -ne 0) { throw "NAS selftest failed ($($p.ExitCode))" }
 
       - name: Tiempo de arranque
         shell: pwsh

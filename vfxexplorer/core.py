@@ -111,7 +111,9 @@ def _drive_is_remote(letter):
     if IS_WIN:
         try:
             import ctypes
-            r = ctypes.windll.kernel32.GetDriveTypeW(ctypes.c_wchar_p(letter + "\\")) == 4   # DRIVE_REMOTE
+            kind = ctypes.windll.kernel32.GetDriveTypeW(ctypes.c_wchar_p(letter + "\\"))
+            from .storage import _remembered
+            r = kind == 4 or (kind in (0, 1) and bool(_remembered(letter)))
         except Exception:
             r = False
     _DRIVE_TYPES[letter] = r
@@ -165,12 +167,13 @@ def reachable(path, timeout=0.6):
         st["ev"] = _thr.Event()
         ev = st["ev"]
     _thr.Thread(target=_net_probe, args=(root, st), daemon=True).start()
-    ev.wait(timeout)
+    if st["ok"] is not True:
+        ev.wait(timeout)
     with _NET_LOCK:
         if st["busy"]:              # no contestó a tiempo: por ahora, caída (el chequeo sigue en su hilo)
             if st["ok"] is None:
                 st["ok"] = False
-            return False
+            return bool(st["ok"])
         return bool(st["ok"])
 
 
@@ -359,6 +362,8 @@ class Entry:
     _missing: list = None
     review: bool = False     # hay notas de review al lado (imagen.ext.review.json, del visor de imágenes)
     split_key: str = ""      # frame de una secuencia separada a mano (seq_key): «Group back into sequence»
+    thumb_mtime: float = 0.0
+    thumb_size: int = 0
 
     @property
     def cat(self):
@@ -510,6 +515,7 @@ def group_files(dirpath, files, collapse=True):
             kind="seq", dirpath=dirpath, name="", path=os.path.join(dirpath, items[0][2]),
             ext=ext, size=sum(t[3] for t in items), mtime=max(t[4] for t in items),
             head=head, pad=pad, frames=[t[0] for t in items], files=[t[2] for t in items],
+            thumb_size=items[len(items) // 2][3], thumb_mtime=items[len(items) // 2][4],
         )
         e.name = f"{head}{e.hashes()}{e.ext_real}"
         out.append(e)

@@ -851,7 +851,8 @@ class FilePane(QFrame):
         if i < 0 or i >= len(self.tabs) or self.tabs[i]["virtual"]:
             return None
         p = self.tabs[i]["path"]
-        return p if os.path.isdir(p) else None
+        from .core import net_root
+        return p if net_root(p) or os.path.isdir(p) else None
 
     def _window_drag(self, ev):
         """El espacio vacío de la fila de pestañas mueve la ventana (doble click: maximizar)."""
@@ -1410,7 +1411,9 @@ class FilePane(QFrame):
         t = self.tab()
         return None if (t is None or t["virtual"]) else t["path"]
 
-    def navigate(self, path, add_history=True, select=None, new_tab=False):
+    def navigate(self, path, add_history=True, select=None, new_tab=False, _checked_file=False):
+        self._nav_request = getattr(self, "_nav_request", 0) + 1
+        request = self._nav_request
         path = (path or "").strip().strip('"').strip("'")
         if not path:
             return
@@ -1428,14 +1431,25 @@ class FilePane(QFrame):
             self.show_virtual("This PC", "thispc", "")
             return
         path = os.path.expandvars(os.path.expanduser(path))
-        if not reachable(path):
-            self._set_status(f"Network location not available: {path}  (it retries by itself; Refresh when it's back)")
-            self.crumb.set_path(self.tab_path())
-            return
         from .core import net_root
+        remote = bool(net_root(path))
         ext = os.path.splitext(path)[1]
-        # en la red solo se pregunta si es archivo cuando el nombre lo parece (un NAS lento no traba la navegación)
-        if (not net_root(path) or (ext and len(ext) <= 6 and ext[1:].isalnum())) and os.path.isfile(path):
+        # A folder request on a NAS goes straight to the existing ScanWorker.
+        # Explicit file-looking paths still work, but their stat is never on the GUI.
+        if remote and not _checked_file and ext and len(ext) <= 6 and ext[1:].isalnum():
+            from .asyncdir import run_async
+            generation, tab = self.gen, self.tab()
+            self._set_status("Reading…")
+            def checked(isfile):
+                if request != self._nav_request or generation != self.gen or tab is not self.tab():
+                    return
+                if isfile:
+                    self.navigate(os.path.dirname(path), add_history, os.path.basename(path), new_tab, _checked_file=True)
+                else:
+                    self.navigate(path, add_history, select, new_tab, _checked_file=True)
+            run_async(lambda: os.path.isfile(path), checked, self)
+            return
+        if not remote and os.path.isfile(path):
             select = os.path.basename(path)
             path = os.path.dirname(path)
         if not net_root(path) and not os.path.isdir(path):     # en la red lo dice la lectura (otro hilo)
@@ -1614,7 +1628,7 @@ class FilePane(QFrame):
     # ------------------------------------------------------------------ puesta al día sola
     @staticmethod
     def _live_stamp(e):
-        return (e.size, round(e.mtime or 0, 2))
+        return (e.size, round(e.mtime or 0, 2), e.thumb_mtime, e.thumb_size)
 
     @classmethod
     def _live_sig(cls, entries):
@@ -1764,6 +1778,9 @@ class FilePane(QFrame):
     def _scan_done(self, gen, path, entries, err):
         if gen != self.gen:
             return
+        if err and same_path(self.model.root or "", path) and self.model.entries:
+            self._set_status("Storage unavailable · showing previous listing")
+            return
         live = getattr(self, "_live", False)
         if getattr(self, "_view_pending", False):
             self._view_pending = False
@@ -1774,9 +1791,9 @@ class FilePane(QFrame):
         # otra fecha o tamaño) pierde el thumbnail viejo en memoria; si estaba seleccionado, Details se recarga
         if not self.model.virtual and same_path(self.model.root or "", path) and self.model.entries:
             old = {(e.kind, e.name): e for e in self.model.entries if e.kind not in ("header", "dir")}
-            stamp = {k: (e.size, e.mtime) for k, e in old.items()}
-            changed = [e for e in entries if e.kind != "dir"
-                       and stamp.get((e.kind, e.name), (e.size, e.mtime)) != (e.size, e.mtime)]
+            stamp = {k: (e.size, e.mtime, e.thumb_mtime, e.thumb_size) for k, e in old.items()}
+            changed = [e for e in entries if (e.kind, e.name) in stamp
+                       and stamp[(e.kind, e.name)] != (e.size, e.mtime, e.thumb_mtime, e.thumb_size)]
             if changed:
                 th = self.app.thumbs
                 th.invalidate([th.key_for(e) for e in changed] + [th.key_for(old[(e.kind, e.name)]) for e in changed])

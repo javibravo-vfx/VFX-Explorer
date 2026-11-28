@@ -27,6 +27,10 @@ def read_image_meta(path):
     out = {}
     if HAS_OIIO and (ext in OIIO_EXTS or ext not in QT_FAST):
         from .imaging import oiio_open
+        from .media_process import isolated, call, decode_path
+        path = decode_path(path)
+        if isolated(path):
+            return call(__name__, "read_image_meta", (path,))
         inp = oiio_open(path)
         if inp:
             try:

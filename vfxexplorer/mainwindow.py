@@ -1901,12 +1901,16 @@ class MainWindow(QMainWindow):
             QProcess.startDetached(sys.executable, sys.argv)
 
     def closeEvent(self, ev):
+        from .media_process import shutdown
+        shutdown()
         if getattr(self, "_resetting", False):
             self.save_timer.stop()
             for p in self.all_panes:
                 p._stop_search()
             self.thumbs.cancel_pending()
             self.thumbs.pool.waitForDone(3000)
+            for pool in self.thumbs.storage_pools.remote.values():
+                pool.waitForDone(3000)
             self.dirsizes.clear()
             self.libpage.shutdown()
             super().closeEvent(ev)
@@ -2945,7 +2949,7 @@ class MainWindow(QMainWindow):
         self.info.setText(self._info_base + "</table>")
         self.status_right.setText(fwd(e.pattern_path("hash")))
         ffprobe = find_tool(self.cfg["ffmpeg"], "ffprobe")
-        self.thumbs.pool.start(InfoTask(self.info_token, e, ffprobe, self.thumbs.index,
+        self.thumbs.storage_pools.for_path(e.path).start(InfoTask(self.info_token, e, ffprobe, self.thumbs.index,
                                         bool(self.cfg["sidecar_previews"]), self.info_signals))
 
     def _thumb_for_info(self, key):

@@ -36,17 +36,16 @@ _PDF_LOCK = threading.Lock()     # pdfium no es thread-safe
 _WARM = {}            # unidad de red -> último momento en que se la despertó
 
 
-def _warm(path, whole=False):
+def _warm(path, whole=False, root=None):
     """OpenImageIO no suelta el GIL de Python mientras espera al disco: con el NAS con los discos dormidos, un
     hilo leyendo un EXR congelaba toda la app hasta que arrancaban. Antes se lee un pedacito con Python (que sí lo
     suelta): los discos arrancan acá, sin trabar nada. Si el NAS se usó hace menos de 30 s, los discos ya están
     andando y no se lee nada de más (reproducir una secuencia desde el NAS rinde igual que antes)."""
-    root = net_root(path)
+    root = root or net_root(path)
     if not root:
         return
     now = time.monotonic()
     if now - _WARM.get(root, -1e9) < 30:
-        _WARM[root] = now
         return
     try:
         with open(path, "rb", buffering=0) as f:
@@ -56,8 +55,17 @@ def _warm(path, whole=False):
         pass
 
 
+def warm_disk(physical, logical):
+    """Una unidad mapeada que se lee directo del disco físico (SMB local, p. ej. T: → W:): ese disco también
+    puede estar dormido (HDD) y OIIO esperaría con el GIL tomado. Se despierta igual que el NAS."""
+    from .storage import queue_key
+    _warm(physical, root="phys:" + (queue_key(logical) or physical[:2].casefold()))
+
+
 def oiio_open(path, whole=False):
-    _warm(path, whole)
+    from . import media_process
+    if not media_process._child:
+        _warm(path, whole)
     return oiio.ImageInput.open(path)
 
 def pdf_page_count(path):
@@ -227,6 +235,10 @@ def exr_layers(path):
     """Capas de un EXR para el selector del viewer: [(etiqueta, [canales] | None, es_dato)]."""
     if not HAS_OIIO:
         return []
+    from .media_process import isolated, call, decode_path
+    path = decode_path(path)
+    if isolated(path):
+        return call(__name__, "exr_layers", (path,))
     inp = oiio_open(path)
     if not inp:
         return []
@@ -270,6 +282,10 @@ def exr_layers(path):
 
 
 def oiio_thumb(path, settings, maxdim=THUMB_RES):
+    from .media_process import isolated, call, decode_path
+    path = decode_path(path)
+    if isolated(path):
+        return call(__name__, "oiio_thumb", (path, settings, maxdim), preview=maxdim <= THUMB_RES)
     r = _oiio_read(path, settings, maxdim)
     if r is None:
         return QImage()
@@ -350,6 +366,10 @@ def _oiio_cs(path, settings, chroma, is_float, cs_attr):
 def hdr_linear(path, settings, maxdim):
     """Para el visor de HDRIs: la imagen en float lineal Rec.709 (sin recortar los altos), para aplicarle
     exposición y gamma al vuelo. Devuelve (rgb HxWx3 float32, alpha o None) o None."""
+    from .media_process import isolated, call, decode_path
+    path = decode_path(path)
+    if isolated(path):
+        return call(__name__, "hdr_linear", (path, settings, maxdim))
     r = _oiio_read(path, settings, maxdim)
     if r is None:
         return None
@@ -564,8 +584,23 @@ def find_sidecar(e, index):
 # Carga de thumbnails (en threads) con caché en disco
 # ----------------------------------------------------------------------------
 
+def _thumb_cache_path(src, mtime, size, settings, cache_dir):
+    sig = f"{src}|{mtime}|{size}|{settings['cs']}|{settings['chroma']}|v2"
+    return os.path.join(cache_dir, hashlib.sha1(sig.encode("utf-8", "replace")).hexdigest() + ".jpg")
+
+
 def load_thumbnail(e, settings, cache_dir, index):
     src, ext, cat = e.thumb_source(), e.ext, e.cat
+    # The scan already knows the stamp. A warm disk-cache hit must not wake SMB.
+    # Sidecars still use the original lookup: their stamp is not the entry stamp.
+    snapshot_ck = None
+    if net_root(e.path) and cat not in ("dir", "model"):
+        mt, size = (e.thumb_mtime, e.thumb_size) if e.kind == "seq" else (e.mtime, e.size)
+        if mt:
+            snapshot_ck = _thumb_cache_path(src, mt, size, settings, cache_dir)
+            img = QImage(snapshot_ck)
+            if not img.isNull():
+                return img
     if cat in ("dir", "model"):
         if not settings["sidecar"]:
             return QImage()
@@ -577,9 +612,8 @@ def load_thumbnail(e, settings, cache_dir, index):
         st = os.stat(src)
     except OSError:
         return QImage()
-    sig = f"{src}|{st.st_mtime}|{st.st_size}|{settings['cs']}|{settings['chroma']}|v2"
-    ck = os.path.join(cache_dir, hashlib.sha1(sig.encode("utf-8", "replace")).hexdigest() + ".jpg")
-    if os.path.isfile(ck):
+    ck = _thumb_cache_path(src, st.st_mtime, st.st_size, settings, cache_dir)
+    if ck != snapshot_ck and os.path.isfile(ck):
         img = QImage(ck)
         if not img.isNull():
             return img
@@ -603,14 +637,15 @@ def load_thumbnail(e, settings, cache_dir, index):
 
 
 class Signals(QObject):
-    done = Signal(str, QImage)
+    done = Signal(str, QImage, int)
     info = Signal(int, str)
 
 
 class ThumbTask(QRunnable):
-    def __init__(self, key, entry, settings, cache_dir, index, signals):
+    def __init__(self, key, entry, settings, cache_dir, index, signals, epoch=0):
         super().__init__()
         self.key, self.e = key, entry
+        self.epoch = epoch
         self.settings, self.cache_dir, self.index, self.signals = settings, cache_dir, index, signals
 
     def run(self):
@@ -618,15 +653,16 @@ class ThumbTask(QRunnable):
             img = load_thumbnail(self.e, self.settings, self.cache_dir, self.index)
         except Exception:
             img = QImage()
-        self.signals.done.emit(self.key, img)
+        self.signals.done.emit(self.key, img, self.epoch)
 
 
 class VideoScrubTask(QRunnable):
     """Frame k de steps de un video (para el scrub de la grilla)."""
 
-    def __init__(self, key, path, k, steps, settings, cache_dir, signals):
+    def __init__(self, key, path, k, steps, settings, cache_dir, signals, epoch=0):
         super().__init__()
         self.key, self.path, self.k, self.steps = key, path, k, steps
+        self.epoch = epoch
         self.settings, self.cache_dir, self.signals = settings, cache_dir, signals
 
     def run(self):
@@ -648,7 +684,7 @@ class VideoScrubTask(QRunnable):
                         img.convertToFormat(QImage.Format_RGB32).save(ck, "JPG", 85)
         except Exception:
             img = QImage()
-        self.signals.done.emit(self.key, img)
+        self.signals.done.emit(self.key, img, self.epoch)
 
 
 class ThumbManager(QObject):
@@ -658,6 +694,9 @@ class ThumbManager(QObject):
         super().__init__()
         self.cfg = cfg
         self.pool = QThreadPool()
+        from .storage import RootPools
+        self.storage_pools = RootPools(self.pool, self, max(1, int(cfg["threads"])))
+        self._epoch = 0
         self.cache = OrderedDict()
         self.scaled = {}
         self.pending = set()
@@ -677,7 +716,13 @@ class ThumbManager(QObject):
             "sidecar": bool(self.cfg["sidecar_previews"]),
             "ffprobe": find_tool(self.cfg["ffmpeg"], "ffprobe"),
         }
-        self.pool.setMaxThreadCount(max(1, int(self.cfg["threads"])))
+        count = max(1, int(self.cfg["threads"]))
+        self.pool.setMaxThreadCount(count)
+        self.storage_pools.threads = count
+        for pool in self.storage_pools.remote.values():
+            pool.setMaxThreadCount(count)
+        from .media_process import configure_preview_threads
+        configure_preview_threads(count)
 
     def can_thumb(self, e):
         c = e.cat
@@ -713,7 +758,7 @@ class ThumbManager(QObject):
         if pm is None:
             if key not in self.pending and key not in self.failed:
                 self.pending.add(key)
-                self.pool.start(ThumbTask(key, e, dict(self.settings), self.cache_dir, self.index, self.signals))
+                self.storage_pools.for_path(e.path).start(ThumbTask(key, e, dict(self.settings), self.cache_dir, self.index, self.signals, self._epoch))
             return None
         self.cache.move_to_end(key)
         if w and h:
@@ -749,8 +794,8 @@ class ThumbManager(QObject):
             if pm is None:
                 if key not in self.pending and key not in self.failed:
                     self.pending.add(key)
-                    self.pool.start(VideoScrubTask(key, e.path, k, steps, dict(self.settings), self.cache_dir,
-                                                   self.signals))
+                    self.storage_pools.for_path(e.path).start(VideoScrubTask(key, e.path, k, steps, dict(self.settings), self.cache_dir,
+                                                   self.signals, self._epoch))
                 return None, f"{int(frac * 100)}%"
             sk = (key, w, h)
             s = self.scaled.get(sk)
@@ -763,7 +808,9 @@ class ThumbManager(QObject):
     def has_failed(self, e):
         return self.key_for(e) in self.failed
 
-    def _done(self, key, img):
+    def _done(self, key, img, epoch):
+        if epoch != self._epoch:
+            return
         self.pending.discard(key)
         if img.isNull():
             self.failed.add(key)
@@ -774,7 +821,8 @@ class ThumbManager(QObject):
         self.ready.emit(key)
 
     def cancel_pending(self):
-        self.pool.clear()
+        self._epoch += 1
+        self.storage_pools.clear()
         self.pending.clear()
 
     def forget(self, keys=None):
@@ -814,6 +862,10 @@ class ThumbManager(QObject):
 # ----------------------------------------------------------------------------
 
 def oiio_info(path):
+    from .media_process import isolated, call, decode_path
+    path = decode_path(path)
+    if isolated(path):
+        return call(__name__, "oiio_info", (path,))
     inp = oiio_open(path)
     if not inp:
         return [("Error", oiio.geterror() or "could not open")]

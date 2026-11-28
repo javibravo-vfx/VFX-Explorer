@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.61.4-fast-beta (experimental, based on 0.61.3)
+
+- Restore the original single-stage thumbnail path, using the existing v2 disk cache; known network file and sequence stamps can hit the cache without stat on the source.
+- One thumbnail queue per logical network root, with the original configured worker count (default 4); local files retain the original pool. Native remote OIIO misses run in persistent processes (preview cap 16, 4 by default), with shared-memory float transfer. Verified SMB loopback reads use the local path without changing logical identities.
+- Network directory navigation enters the original scan worker without a blocking root check; file-like path checks are asynchronous. Preserve the last listing on a failed same-folder refresh, and the last known online state during probes. Use explicit queued Qt delivery for generic async callbacks.
+- Preserve crash.log, add cache/worker tests and packaged native-decoder selftest. No SQLite directory cache, cache-only pool, new scan scheduler or changes to display resolution/layout.
+- Requires real Windows/NAS A/B tests. Not a guarantee against all freezes; remaining synchronous actions and in-flight scans are outside this focused experiment.
+
 ## 0.61.3
 - Fix: in the VFX Library, clicking the empty space of the top tab row made Details show the file selected in a File Explorer tab. That space now only moves the window; Details keeps showing the library selection.
 
