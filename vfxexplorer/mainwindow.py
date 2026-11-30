@@ -7,7 +7,7 @@ import subprocess
 import time
 
 from PySide6.QtCore import Qt, QSize, QTimer, QByteArray, QDir, QUrl, QEvent, Signal, QRectF, QPointF, QObject
-from PySide6.QtGui import QKeySequence, QShortcut, QDesktopServices, QCursor, QAction, QPixmap, QFont, QColor
+from PySide6.QtGui import QKeySequence, QShortcut, QDesktopServices, QCursor, QAction, QPixmap, QFont, QColor, QKeyEvent
 from PySide6.QtWidgets import (QLineEdit, QPlainTextEdit, QTreeWidgetItem, QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QSplitter, QTreeView,
                                QListWidget, QListWidgetItem, QComboBox, QSlider, QToolBar, QLabel, QMenu,
                                QFileSystemModel, QAbstractItemView, QToolButton, QScrollArea, QFrame,
@@ -1558,6 +1558,43 @@ class MainWindow(QMainWindow):
             self.lib_slots.go(i)
         return True
 
+    _PAGE_KEYS = (Qt.Key_Home, Qt.Key_End, Qt.Key_PageUp, Qt.Key_PageDown)
+
+    def _page_keys(self, obj, ev):
+        """Home / End / Page Up / Page Down mueven la selección en la carpeta del panel activo aunque el foco haya
+        quedado en otro lado: el filtro de tipo (que si no cambiaba de filtro), la búsqueda, los botones de
+        FILTER, el árbol o Quick access. Quedan con su uso propio: las listas de archivos (ya lo hacen), los
+        campos de texto (dirección, renombrar, notas; en la búsqueda, Shift+Home/End sigue seleccionando
+        texto), los números, el reproductor de la VFX Library (Home = primer frame) y las ventanas aparte."""
+        k = ev.key()
+        if k not in self._PAGE_KEYS or ev.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier):
+            return False
+        fw = QApplication.focusWidget()
+        if fw is None or obj is not fw or fw.window() is not self:
+            return False
+        from .pane import GridView, ListView
+        from PySide6.QtWidgets import QAbstractSpinBox, QTextEdit
+        for w in (fw, fw.parentWidget()):
+            if isinstance(w, (GridView, ListView)):
+                return False                        # una lista de archivos: lo hace Qt
+        if isinstance(fw, (QAbstractSpinBox, QTextEdit, QPlainTextEdit)):
+            return False
+        searches = [p.search for p in self.all_panes if getattr(p, "search", None) is not None]
+        searches.append(getattr(self, "gsearch", None))
+        if isinstance(fw, QLineEdit):
+            if fw not in searches or (ev.modifiers() & Qt.ShiftModifier and k in (Qt.Key_Home, Qt.Key_End)):
+                return False
+        viewer = getattr(getattr(self, "libpage", None), "viewer", None)
+        if viewer is not None and (fw is viewer or viewer.isAncestorOf(fw)):
+            return False                            # reproductor: Home = primer frame
+        pane = self.libpane if self.mode() == "library" else self.active
+        view = pane.view() if pane is not None else None
+        if view is None or not view.isVisible():
+            return False
+        view.setFocus(Qt.OtherFocusReason)
+        QApplication.sendEvent(view, QKeyEvent(QEvent.KeyPress, k, ev.modifiers(), ev.text()))
+        return True
+
     def _toggle_hover_box(self):
         self.cfg["hover_box"] = not self.cfg["hover_box"]
         self.cfg.save()
@@ -1742,6 +1779,8 @@ class MainWindow(QMainWindow):
                 return False
         if ev.type() in (QEvent.ShortcutOverride, QEvent.KeyPress) and hasattr(self, "lib_slots") \
                 and self._slot_key(ev):
+            return True
+        if ev.type() == QEvent.KeyPress and self._page_keys(obj, ev):
             return True
         if ev.type() == QEvent.MouseButtonPress and isinstance(obj, QWidget) and hasattr(self, "panes"):
             self._header_press(obj, ev)

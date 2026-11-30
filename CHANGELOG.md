@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.63.0
+
+- Main now carries the fast NAS line (0.61.4–0.61.6 fast betas, below): 0.61.3 speed with the NAS protections — remote NAS EXR/HDR decoded in separate processes (shared memory for the HDRI viewer), mapped drives on this same PC read directly from the disk, cached thumbnails without touching the NAS, newest-screen-first thumbnails after a fast scroll, decoder started ahead only for a remote NAS, VFX Library tree listings that fail while the NAS wakes up retry by themselves, crash.log, and the NAS stress test in the Windows build.
+- Home, End, Page Up and Page Down move the selection in the open folder (respecting the type filter, the search and the FILTER tags) even when the focus was left on the type filter (it used to change the filter), the search box, the FILTER tags, the folder tree or Quick access. Text fields keep their own use (Shift+Home/End still select text in the search), and so does the VFX Library player (Home = first frame).
+
 ## 0.61.6-fast-beta (focused follow-up to 0.61.5-fast-beta)
 
 - Thumbnail queue: bind each pull task to its generation, and check that generation under the same queue lock used to cancel pending jobs. A stale runnable cannot consume a new folder's request. Retain newest-screen-first priority, one-stage loading, and the existing worker counts.
