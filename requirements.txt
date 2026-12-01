@@ -1,5 +1,7 @@
-PySide6-Essentials>=6.6
-OpenImageIO>=3.0
-numpy
-pypdfium2
-
+# Versiones fijas: cada release usa exactamente las librerías probadas en su build.
+# Para actualizar una, cambiarla acá y dejar que el build de GitHub corra todas las pruebas.
+PySide6-Essentials==6.12.1
+shiboken6==6.12.1
+OpenImageIO==3.2.3.0
+numpy==2.5.5
+pypdfium2==5.15.2

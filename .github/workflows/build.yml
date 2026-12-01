@@ -42,7 +42,8 @@ jobs:
       - name: Instalar dependencias
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller
+          pip install -r requirements.txt pyinstaller==6.22.3 pyinstaller-hooks-contrib==2026.10
+          pip freeze
 
       - name: Tests
         env:
@@ -59,27 +60,46 @@ jobs:
           pyinstaller --noconfirm --clean --windowed --name VFXExplorer
           --icon assets/icon.ico --collect-all OpenImageIO --collect-all pypdfium2 --collect-all pypdfium2_raw --exclude-module tkinter main.py
 
-      - name: Incluir ffmpeg (LGPL, shared) en bin
+      - name: Incluir ffmpeg (LGPL, shared) en bin — build fijo
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          $urls = @(
-            "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip",
-            "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.0-latest-win64-lgpl-shared-9.0.zip",
-            "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl-shared.zip"
-          )
+          # Siempre el mismo build de FFmpeg, verificado por SHA-256. BtbN reemplaza sus builds "latest" y borra
+          # los viejos, así que el build fijo se guarda una vez como release "deps-…" de este repo (prerelease,
+          # no es un release de VFX Explorer). Para actualizar FFmpeg: cambiar estos tres valores.
+          $tag  = "deps-ffmpeg-n8.1-2026-11-30"
+          $name = "ffmpeg-n8.1-win64-lgpl-shared-2026-11-30.zip"
+          $sha  = "7f94eabdb39b346b705bd10a1f72c4327a7c7c026cbd5c20a2b0f019a30b5f59"
+          $upstream = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip"
+          $mine = "https://github.com/${{ github.repository }}/releases/download/$tag/$name"
+          function Get-Sha($f) { (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() }
           $ok = $false
-          foreach ($u in $urls) {
-            try { Invoke-WebRequest -Uri $u -OutFile ffmpeg.zip -UseBasicParsing; $ok = $true; Write-Host "OK $u"; break }
-            catch { Write-Host "no: $u" }
+          try { Invoke-WebRequest -Uri $mine -OutFile ffmpeg.zip -UseBasicParsing; $ok = ((Get-Sha ffmpeg.zip) -eq $sha) } catch {}
+          if (-not $ok) {
+            Write-Host "El build fijo todavía no está guardado en este repo: se baja de BtbN y se verifica."
+            Invoke-WebRequest -Uri $upstream -OutFile ffmpeg.zip -UseBasicParsing
+            $got = Get-Sha ffmpeg.zip
+            if ($got -ne $sha) { throw "El build fijo de FFmpeg ya no está en BtbN (SHA-256 $got). Elegir un build nuevo y actualizar tag/nombre/SHA en el workflow." }
+            Copy-Item ffmpeg.zip $name
+            if ("${{ github.event_name }}" -ne "pull_request") {
+              gh release create $tag $name --repo "${{ github.repository }}" --prerelease `
+                --title "Build dependency: FFmpeg n8.1 LGPL shared (2026-11-30)" `
+                --notes "Pinned FFmpeg build bundled in bin/ by the Windows build. Not a VFX Explorer release. Upstream: BtbN/FFmpeg-Builds ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip as of 2026-11-30. LGPL v3. SHA-256: $sha. FFmpeg source: https://ffmpeg.org/download.html"
+              if ($LASTEXITCODE -ne 0) { Write-Warning "No se pudo guardar el build fijo como release (se reintenta en el próximo build)" }
+            }
           }
-          if (-not $ok) { throw "no se pudo bajar ffmpeg" }
+          Write-Host "FFmpeg fijo OK ($sha)"
           Expand-Archive ffmpeg.zip -DestinationPath ffmpeg_x -Force
           $root = Get-ChildItem ffmpeg_x -Directory | Select-Object -First 1
+          "FFMPEG_ROOT=$($root.FullName)" >> $env:GITHUB_ENV
           $bin = "dist\VFXExplorer\bin"
           New-Item -ItemType Directory -Force $bin | Out-Null
           Get-ChildItem "$($root.FullName)\bin" | Where-Object { $_.Name -ne "ffplay.exe" } | Copy-Item -Destination $bin
-          Copy-Item "$($root.FullName)\LICENSE.txt" "$bin\FFMPEG-LICENSE.txt" -ErrorAction SilentlyContinue
-          Set-Content "$bin\README-ffmpeg.txt" "FFmpeg (LGPL build by BtbN, https://github.com/BtbN/FFmpeg-Builds). Source: https://ffmpeg.org"
+          $ver = (& "$bin\ffmpeg.exe" -hide_banner -version | Select-Object -First 1)
+          "FFMPEG_VERSION=$ver" >> $env:GITHUB_ENV
+          Write-Host $ver
+          Set-Content "$bin\README-ffmpeg.txt" "FFmpeg $ver (LGPL build by BtbN, https://github.com/BtbN/FFmpeg-Builds). Source: https://ffmpeg.org. License: ..\licenses\FFmpeg"
           Get-ChildItem $bin | Format-Table Name, Length
 
       - name: Selftest del exe
@@ -210,6 +230,8 @@ jobs:
         run: |
           Remove-Item -Recurse -Force "dist\VFXExplorer\VFXExplorer_data" -ErrorAction SilentlyContinue
           Copy-Item README.md "dist\VFXExplorer\"
+          python scripts/collect_licenses.py "dist\VFXExplorer" --ffmpeg-dir "$env:FFMPEG_ROOT" --ffmpeg-version "$env:FFMPEG_VERSION"
+          if ($LASTEXITCODE -ne 0) { throw "faltan licencias" }
           Compress-Archive -Path "dist\VFXExplorer" -DestinationPath "VFXExplorer-win64.zip"
 
       - uses: actions/upload-artifact@v4

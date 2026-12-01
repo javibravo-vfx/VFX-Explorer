@@ -6,6 +6,8 @@
 - The player shortcuts (Space, comma, period, Home) only act on the Library file list and the player; Space now plays/pauses from the list.
 - Quick access and Workspace Pins: Home / End go to the first / last entry.
 - Folder trees: Home goes to the root and End to the last folder.
+- The portable ZIP includes a `licenses` folder with the licenses of Qt, OpenImageIO, NumPy, PDFium, Python and FFmpeg.
+- Every build uses the same tested library versions and the same FFmpeg build.
 
 ## 0.63.0
 
