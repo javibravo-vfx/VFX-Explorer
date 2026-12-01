@@ -1561,29 +1561,21 @@ class MainWindow(QMainWindow):
     _PAGE_KEYS = (Qt.Key_Home, Qt.Key_End, Qt.Key_PageUp, Qt.Key_PageDown)
 
     def _page_keys(self, obj, ev):
-        """Home / End / Page Up / Page Down mueven la selección en la carpeta del panel activo aunque el foco haya
-        quedado en otro lado: el filtro de tipo (que si no cambiaba de filtro), la búsqueda, los botones de
-        FILTER, el árbol o Quick access. Quedan con su uso propio: las listas de archivos (ya lo hacen), los
-        campos de texto (dirección, renombrar, notas; en la búsqueda, Shift+Home/End sigue seleccionando
-        texto), los números, el reproductor de la VFX Library (Home = primer frame) y las ventanas aparte."""
+        """Home / End / Page Up / Page Down con el foco en un control que no es lista ni texto (el filtro de tipo,
+        que si no cambiaba de filtro, o los botones de FILTER): mueven la selección en la carpeta del panel
+        activo. Las listas y árboles, los campos de texto, los números y el reproductor conservan lo suyo."""
         k = ev.key()
         if k not in self._PAGE_KEYS or ev.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier):
             return False
         fw = QApplication.focusWidget()
         if fw is None or obj is not fw or fw.window() is not self:
             return False
-        from .pane import GridView, ListView
-        from PySide6.QtWidgets import QAbstractSpinBox, QTextEdit
+        from PySide6.QtWidgets import QAbstractSpinBox, QTextEdit, QAbstractItemView
         for w in (fw, fw.parentWidget()):
-            if isinstance(w, (GridView, ListView)):
-                return False                        # una lista de archivos: lo hace Qt
-        if isinstance(fw, (QAbstractSpinBox, QTextEdit, QPlainTextEdit)):
-            return False
-        searches = [p.search for p in self.all_panes if getattr(p, "search", None) is not None]
-        searches.append(getattr(self, "gsearch", None))
-        if isinstance(fw, QLineEdit):
-            if fw not in searches or (ev.modifiers() & Qt.ShiftModifier and k in (Qt.Key_Home, Qt.Key_End)):
-                return False
+            if isinstance(w, QAbstractItemView):
+                return False        # listas y árboles (archivos, Quick access, pins, carpetas): cada uno lo suyo
+        if isinstance(fw, (QAbstractSpinBox, QTextEdit, QPlainTextEdit, QLineEdit)):
+            return False            # campos de texto: mueven el cursor del texto
         viewer = getattr(getattr(self, "libpage", None), "viewer", None)
         if viewer is not None and (fw is viewer or viewer.isAncestorOf(fw)):
             return False                            # reproductor: Home = primer frame

@@ -127,6 +127,23 @@ class QuickList(RightDragMixin, QListWidget):
     dropped = Signal(list)
     dropped_pins = Signal(list)
 
+    def moveCursor(self, action, mods):
+        """Home / End: al primer / último acceso. Si la selección está en los Workspace Pins, al primer / último
+        pin. Saltea divisores, ocultos y textos de ayuda."""
+        if action in (QAbstractItemView.MoveHome, QAbstractItemView.MoveEnd):
+            rows = self._section_rows(self.currentRow())
+            if rows:
+                return self.model().index(rows[0] if action == QAbstractItemView.MoveHome else rows[-1], 0)
+        return super().moveCursor(action, mods)
+
+    def _section_rows(self, cur):
+        n = self.count()
+        pin = bool(self.item(cur).data(ROLE_WSPIN)) if 0 <= cur < n else None
+        return [i for i in range(n)
+                if not self.isRowHidden(i) and self.item(i).data(ROLE_PATH) and not self.item(i).data(ROLE_SEP)
+                and self.item(i).flags() & Qt.ItemIsSelectable
+                and (pin is None or bool(self.item(i).data(ROLE_WSPIN)) == pin)]
+
     def __init__(self, pin_icon, accept_files=False, wspin_icon=None, all_wspins=False):
         super().__init__()
         self.accept_files = accept_files            # Workspace Pins: también archivos

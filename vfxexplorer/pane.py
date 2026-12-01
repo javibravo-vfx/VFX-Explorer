@@ -179,6 +179,29 @@ class GridView(_ViewMixin, QListView):
     """Grilla con scrub: al pasar el mouse sobre una secuencia o un video se recorren sus frames."""
     scrub = None    # (QPersistentModelIndex, fracción)
 
+    def moveCursor(self, action, mods):
+        """Page Up / Page Down: si el de Qt no se mueve (panel más bajo que un ícono, como el de la VFX
+        Library), tantas filas como entran en pantalla, al menos una."""
+        res = super().moveCursor(action, mods)
+        if action in (QAbstractItemView.MovePageDown, QAbstractItemView.MovePageUp) and \
+                res == self.currentIndex():
+            cur, m = self.currentIndex(), self.model()
+            n = m.rowCount() if m is not None else 0
+            if cur.isValid() and n:
+                top = self.rectForIndex(cur).top()
+                lo = cur.row()
+                while lo > 0 and self.rectForIndex(m.index(lo - 1, 0)).top() == top:
+                    lo -= 1
+                hi = cur.row()
+                while hi < n - 1 and self.rectForIndex(m.index(hi + 1, 0)).top() == top:
+                    hi += 1
+                per_row = hi - lo + 1
+                h = max(1, self.rectForIndex(cur).height() + self.spacing())
+                rows = max(1, self.viewport().height() // h)
+                step = per_row * rows * (1 if action == QAbstractItemView.MovePageDown else -1)
+                return m.index(min(n - 1, max(0, cur.row() + step)), cur.column())
+        return res
+
     def thumb_rect(self, ix):
         r = self.visualRect(ix).adjusted(3, 3, -3, -3)
         return QRect(r.x() + 5, r.y() + 5, r.width() - 10, int((r.width() - 10) * 9 / 16))

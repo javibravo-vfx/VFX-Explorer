@@ -39,12 +39,18 @@ class LibraryPage(QWidget):
         self.pane.selection_changed.connect(lambda *_: self._sel_changed())
         self._last_row = None
         self._dir = 1
+        # Atajos del reproductor, solo con el foco en la lista o en el reproductor. El contexto se pone aparte:
+        # pasado al constructor junto con la función, PySide lo ignoraba y quedaban para toda la ventana (Home
+        # en la lista de archivos iba al primer frame en vez de al primer archivo).
+        def shortcut(key, w, fn):
+            sc = QShortcut(QKeySequence(key), w)
+            sc.setContext(Qt.WidgetShortcut)
+            sc.activated.connect(fn)
         for w in (self.pane.grid, self.pane.list, self.viewer.canvas):
-            QShortcut(QKeySequence(Qt.Key_Space), w, self.viewer.toggle, context=Qt.WidgetShortcut)
-            QShortcut(QKeySequence(","), w, lambda: self.viewer.step(-1), context=Qt.WidgetShortcut)
-            QShortcut(QKeySequence("."), w, lambda: self.viewer.step(1), context=Qt.WidgetShortcut)
-            QShortcut(QKeySequence("Home"), w, lambda: self.viewer.seek(0), context=Qt.WidgetShortcut) \
-                if w is self.viewer.canvas else None
+            shortcut(Qt.Key_Space, w, self.viewer.toggle)
+            shortcut(",", w, lambda: self.viewer.step(-1))
+            shortcut(".", w, lambda: self.viewer.step(1))
+        shortcut("Home", self.viewer.canvas, lambda: self.viewer.seek(0))
         self._last = None
 
     def _sel_changed(self):

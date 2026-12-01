@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.63.1
+
+- VFX Library center pane: Home goes to the first file again (it jumped the player to its first frame instead), and Page Up / Page Down work, also with a search or filter on. The player's shortcuts (Space, comma, period, Home) were meant only for the file list and the player but were active in the whole window; Space now plays/pauses from the file list too. Home on the player still goes to the first frame.
+- Grid view: when Qt's Page Up / Page Down would not move (a pane shorter than one icon, like the Library's), it moves by the rows that fit, at least one. Where it already worked (File Explorer) nothing changes.
+- Quick access: Home / End go to the first / last entry (skipping the divider, hidden entries and hints); on a Workspace Pin, to the first / last pin. Folder trees keep Qt's Home (root) / End (last folder).
+- 0.63.0's redirection of these keys now only applies to controls that are neither lists nor text (the type filter, which used to switch filters, and the FILTER buttons): lists, trees and text fields keep their own Home / End.
+
 ## 0.63.0
 
 - Main now carries the fast NAS line (0.61.4–0.61.6 fast betas, below): 0.61.3 speed with the NAS protections — remote NAS EXR/HDR decoded in separate processes (shared memory for the HDRI viewer), mapped drives on this same PC read directly from the disk, cached thumbnails without touching the NAS, newest-screen-first thumbnails after a fast scroll, decoder started ahead only for a remote NAS, VFX Library tree listings that fail while the NAS wakes up retry by themselves, crash.log, and the NAS stress test in the Windows build.
