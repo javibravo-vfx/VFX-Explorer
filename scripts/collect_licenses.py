@@ -103,6 +103,9 @@ def main():
         missing.append("Python")
     rows.append(("Python", sys.version.split()[0], "PSF-2.0", "https://www.python.org/downloads/source/", "Python"))
 
+    fv = a.ffmpeg_version.split()
+    if len(fv) >= 3 and fv[0].lower() == "ffmpeg" and fv[1] == "version":
+        a.ffmpeg_version = fv[2]                         # «ffmpeg version n8.1.3-… Copyright…» → n8.1.3-…
     if a.ffmpeg_dir:
         lic = os.path.join(a.ffmpeg_dir, "LICENSE.txt")
         if os.path.isfile(lic):
