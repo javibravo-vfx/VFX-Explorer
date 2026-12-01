@@ -15,6 +15,24 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # tags anteriores, para la descripción del release
+
+      - name: Versión y descripción del release
+        shell: bash
+        run: |
+          v=$(python -c "import re;print(re.search(r'VERSION = \"([^\"]+)\"', open('vfxexplorer/__init__.py', encoding='utf-8').read())[1])")
+          echo "VFX_VERSION=$v" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            if [[ "$GITHUB_REF_NAME" != "v$v" ]]; then
+              echo "::error::El tag $GITHUB_REF_NAME no coincide con VERSION $v (vfxexplorer/__init__.py)"; exit 1
+            fi
+            prev=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)
+            python scripts/release_notes.py "v$v" ${prev:+--previous "$prev"} --output release-notes.md
+            echo "Release anterior: ${prev:-ninguno}"; cat release-notes.md
+          else
+            python scripts/release_notes.py "v$v" > /dev/null   # el CHANGELOG tiene que tener la versión
+          fi
 
       - uses: actions/setup-python@v5
         with:
@@ -199,10 +217,17 @@ jobs:
           name: VFXExplorer-win64
           path: VFXExplorer-win64.zip
 
+      - name: Zip del release (el mismo de siempre, con la versión en el nombre)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: Copy-Item VFXExplorer-win64.zip "VFXExplorer_${env:VFX_VERSION}_Windows_x64_Portable.zip"
+
       - name: Release (solo en tags v*)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: VFXExplorer-win64.zip
-          generate_release_notes: true
+          name: VFX Explorer ${{ env.VFX_VERSION }} — Windows x64 Portable
+          body_path: release-notes.md
+          files: VFXExplorer_${{ env.VFX_VERSION }}_Windows_x64_Portable.zip
           prerelease: ${{ contains(github.ref_name, 'beta') }}
+          make_latest: ${{ !contains(github.ref_name, 'beta') }}

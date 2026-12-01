@@ -2,15 +2,20 @@
 
 ## 0.63.1
 
-- VFX Library center pane: Home goes to the first file again (it jumped the player to its first frame instead), and Page Up / Page Down work, also with a search or filter on. The player's shortcuts (Space, comma, period, Home) were meant only for the file list and the player but were active in the whole window; Space now plays/pauses from the file list too. Home on the player still goes to the first frame.
-- Grid view: when Qt's Page Up / Page Down would not move (a pane shorter than one icon, like the Library's), it moves by the rows that fit, at least one. Where it already worked (File Explorer) nothing changes.
-- Quick access: Home / End go to the first / last entry (skipping the divider, hidden entries and hints); on a Workspace Pin, to the first / last pin. Folder trees keep Qt's Home (root) / End (last folder).
-- 0.63.0's redirection of these keys now only applies to controls that are neither lists nor text (the type filter, which used to switch filters, and the FILTER buttons): lists, trees and text fields keep their own Home / End.
+- VFX Library file pane: Home goes to the first file and Page Up / Page Down work, also with a search or filter on.
+- The player shortcuts (Space, comma, period, Home) only act on the Library file list and the player; Space now plays/pauses from the list.
+- Quick access and Workspace Pins: Home / End go to the first / last entry.
+- Folder trees: Home goes to the root and End to the last folder.
 
 ## 0.63.0
 
-- Main now carries the fast NAS line (0.61.4–0.61.6 fast betas, below): 0.61.3 speed with the NAS protections — remote NAS EXR/HDR decoded in separate processes (shared memory for the HDRI viewer), mapped drives on this same PC read directly from the disk, cached thumbnails without touching the NAS, newest-screen-first thumbnails after a fast scroll, decoder started ahead only for a remote NAS, VFX Library tree listings that fail while the NAS wakes up retry by themselves, crash.log, and the NAS stress test in the Windows build.
-- Home, End, Page Up and Page Down move the selection in the open folder (respecting the type filter, the search and the FILTER tags) even when the focus was left on the type filter (it used to change the filter), the search box, the FILTER tags, the folder tree or Quick access. Text fields keep their own use (Shift+Home/End still select text in the search), and so does the VFX Library player (Home = first frame).
+- Fast NAS line merged into main: the speed of 0.61.3 with the NAS protections.
+- EXR/HDR on a remote NAS are decoded in separate processes, so a sleeping NAS no longer freezes the window.
+- Mapped drives that point to this same PC are read directly from the disk.
+- Cached thumbnails load without touching the NAS; after a fast scroll, the thumbnails on screen load first.
+- VFX Library tree folders that fail while the NAS wakes up retry by themselves.
+- New crash.log in VFXExplorer_data for unexpected closes.
+- The type filter no longer changes when Home / End / Page Up / Page Down are pressed on it.
 
 ## 0.61.6-fast-beta (focused follow-up to 0.61.5-fast-beta)
 
