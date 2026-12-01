@@ -23,16 +23,13 @@ jobs:
         run: |
           v=$(python -c "import re;print(re.search(r'VERSION = \"([^\"]+)\"', open('vfxexplorer/__init__.py', encoding='utf-8').read())[1])")
           echo "VFX_VERSION=$v" >> "$GITHUB_ENV"
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            if [[ "$GITHUB_REF_NAME" != "v$v" ]]; then
-              echo "::error::El tag $GITHUB_REF_NAME no coincide con VERSION $v (vfxexplorer/__init__.py)"; exit 1
-            fi
-            prev=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)
-            python scripts/release_notes.py "v$v" ${prev:+--previous "$prev"} --output release-notes.md
-            echo "Release anterior: ${prev:-ninguno}"; cat release-notes.md
-          else
-            python scripts/release_notes.py "v$v" > /dev/null   # el CHANGELOG tiene que tener la versión
+          if [[ "$GITHUB_REF" == refs/tags/v* && "$GITHUB_REF_NAME" != "v$v" ]]; then
+            echo "::error::El tag $GITHUB_REF_NAME no coincide con VERSION $v (vfxexplorer/__init__.py)"; exit 1
           fi
+          # notas: desde el release anterior (el tag v* más reciente que no sea esta versión)
+          prev=$(git describe --tags --abbrev=0 --match 'v*' --exclude "v$v" HEAD 2>/dev/null || true)
+          python scripts/release_notes.py "v$v" ${prev:+--previous "$prev"} --output release-notes.md
+          echo "Release anterior: ${prev:-ninguno}"; cat release-notes.md
 
       - uses: actions/setup-python@v5
         with:
@@ -239,17 +236,31 @@ jobs:
           name: VFXExplorer-win64
           path: VFXExplorer-win64.zip
 
-      - name: Zip del release (el mismo de siempre, con la versión en el nombre)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publicar release (desde main o tag v*, después de todas las pruebas)
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         shell: pwsh
-        run: Copy-Item VFXExplorer-win64.zip "VFXExplorer_${env:VFX_VERSION}_Windows_x64_Portable.zip"
-
-      - name: Release (solo en tags v*)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          name: VFX Explorer ${{ env.VFX_VERSION }} — Windows x64 Portable
-          body_path: release-notes.md
-          files: VFXExplorer_${{ env.VFX_VERSION }}_Windows_x64_Portable.zip
-          prerelease: ${{ contains(github.ref_name, 'beta') }}
-          make_latest: ${{ !contains(github.ref_name, 'beta') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Publica la versión de vfxexplorer/__init__.py si todavía no tiene release (crea el tag en este commit).
+          # Si el release ya existe no se toca: solo se sube el zip si le falta. Las betas salen como prerelease.
+          $version = $env:VFX_VERSION
+          $tag = "v$version"
+          $asset = "VFXExplorer_${version}_Windows_x64_Portable.zip"
+          $title = "VFX Explorer $version — Windows x64 Portable"
+          Copy-Item VFXExplorer-win64.zip $asset -Force       # el zip de siempre, con la versión en el nombre
+          gh release view $tag --json tagName 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            $kind = if ($version -match 'beta') { "--prerelease" } else { "--latest" }
+            gh release create $tag $asset --target $env:GITHUB_SHA --title $title --notes-file release-notes.md $kind
+            if ($LASTEXITCODE -ne 0) { throw "No se pudo crear el release $tag" }
+            Write-Host "Publicado $title"
+          } else {
+            Write-Host "El release $tag ya existe: no se sobrescribe."
+            $existing = gh release view $tag --json assets --jq '.assets[].name'
+            if ($LASTEXITCODE -ne 0) { throw "No se pudo leer el release $tag" }
+            if ($existing -notcontains $asset) {
+              gh release upload $tag $asset
+              if ($LASTEXITCODE -ne 0) { throw "No se pudo subir $asset" }
+            }
+          }
