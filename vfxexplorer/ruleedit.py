@@ -85,7 +85,23 @@ def rows_to_text(rows, filters):
     return "".join(out)
 
 
-def swatch_icon(color, w=26, h=16):
+def grip_pixmap(color="#8b9099"):
+    """Asa para arrastrar: 2 columnas × 3 puntos redondos."""
+    pm = QPixmap(12 * 2, 18 * 2)
+    pm.setDevicePixelRatio(2)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(color))
+    for x in (3.5, 8.5):
+        for y in (4, 9, 14):
+            p.drawEllipse(QRectF(x - 1.6, y - 1.6, 3.2, 3.2))
+    p.end()
+    return pm
+
+
+def swatch_icon(color, w=18, h=18):
     pm = QPixmap(w * 2, h * 2)
     pm.setDevicePixelRatio(2)
     pm.fill(Qt.transparent)
@@ -120,11 +136,11 @@ class _Row(QFrame):
         h = QHBoxLayout(self)
         h.setContentsMargins(4, 2, 4, 2)
         h.setSpacing(8)
-        self.handle = QLabel("⋮⋮")
+        self.handle = QLabel()
+        self.handle.setPixmap(grip_pixmap())
         self.handle.setToolTip("Drag to change the order (the first rule that matches wins)")
-        self.handle.setStyleSheet("color:#5f6368; font-weight:bold;")
-        self.handle.setCursor(Qt.SizeVerCursor)
-        self.handle.setFixedWidth(14)
+        self.handle.setCursor(Qt.SizeAllCursor)
+        self.handle.setFixedWidth(16)
         self.handle.installEventFilter(editor)
         h.addWidget(self.handle)
         self.on = QCheckBox()
@@ -202,14 +218,12 @@ class _Row(QFrame):
         self.b_fg.setIcon(swatch_icon(self.fg))
         if self.filters:
             self.b_bg.setIcon(swatch_icon(self.bg))
-        css = []
-        if self.fg:
-            css.append(f"color:{self.fg};")
-        if self.filters and self.bg:
-            css.append(f"background:{self.bg};")
-        if not self.on.isChecked():
-            css = ["color:#6f747a;"]
-        self.pat.lineEdit().setStyleSheet("QLineEdit{" + "".join(css) + "}")
+        fg = self.fg if self.on.isChecked() else "#6f747a"
+        bg = self.bg if (self.filters and self.bg and self.on.isChecked()) else ""
+        # el QLineEdit de adentro sin el padding/borde global (si no, el texto queda cortado)
+        self.pat.lineEdit().setStyleSheet("QLineEdit{background:transparent; border:none; padding:0; margin:0;"
+                                          + (f"color:{fg};" if fg else "") + "}")
+        self.pat.setStyleSheet("QComboBox{" + (f"color:{fg};" if fg else "") + (f"background:{bg};" if bg else "") + "}")
 
     def value(self):
         return {"on": self.on.isChecked(), "pat": self.pat.currentText().strip(),
@@ -218,7 +232,7 @@ class _Row(QFrame):
 
 def swatch_size():
     from PySide6.QtCore import QSize
-    return QSize(26, 16)
+    return QSize(18, 18)
 
 
 class RuleEditor(QWidget):
@@ -246,8 +260,8 @@ class RuleEditor(QWidget):
             self.grp.addButton(b, i)
             top.addWidget(b)
         top.addSpacing(12)
-        tip = QLabel("First rule that matches wins · drag ⋮⋮ to reorder" if filters
-                     else "Drag ⋮⋮ to reorder · manual color always wins")
+        tip = QLabel("First rule that matches wins · drag the dots to reorder" if filters
+                     else "Drag the dots to reorder · manual color always wins")
         tip.setStyleSheet("color:#80868b; font-size:8pt;")
         top.addWidget(tip)
         top.addStretch(1)

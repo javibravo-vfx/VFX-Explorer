@@ -1635,9 +1635,8 @@ class DeptEditor(QWidget):
         left.addWidget(_sec_label("DEPARTMENTS"))
         self.lst = QListWidget()
         self.lst.setFixedWidth(232)
-        self.lst.setMaximumHeight(150)             # bajo: abajo van Plates y References
         self.lst.currentRowChanged.connect(self._load)
-        left.addWidget(self.lst)
+        left.addWidget(self.lst, 1)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         bl = QHBoxLayout()
         for txt, tip, fn in (("＋", "Add a department", self._add), ("－", "Remove", self._remove),
@@ -1654,7 +1653,6 @@ class DeptEditor(QWidget):
         rd.clicked.connect(self._reset)
         bl.addWidget(rd)
         left.addLayout(bl)
-        left.addStretch(1)
         lay.addLayout(left)
         # a la derecha: cada campo con su título celeste arriba (FOLDER a la altura de DEPARTMENTS)
         self.form = QWidget()
@@ -1674,8 +1672,7 @@ class DeptEditor(QWidget):
         self.f_tasks = QPlainTextEdit()
         self.f_tasks.setPlaceholderText("One task per line; after «:» what goes inside its first folder\n"
                                         "1_matchmove: footage, textures\n7_fx: textures, cache")
-        self.f_tasks.setMinimumHeight(58)
-        self.f_tasks.setMaximumHeight(74)
+        self.f_tasks.setFixedHeight(150)          # ~7 tasks a la vista
         f.addWidget(self.f_tasks)
         f.addSpacing(2)
         self.l_folders = _sec_label("FOLDERS")
@@ -1684,6 +1681,8 @@ class DeptEditor(QWidget):
         self.f_folders.setPlaceholderText("1_projects, 2_review, 3_publish")
         f.addWidget(self.f_folders)
         self.f_hint = _hint("")
+        self.f_hint.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+        self.f_hint.setFixedHeight(self.f_hint.fontMetrics().lineSpacing() * 3 + 4)   # fijo: lo de abajo no salta
         f.addWidget(self.f_hint)
         f.addStretch(1)
         lay.addWidget(self.form, 1)

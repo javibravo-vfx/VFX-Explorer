@@ -951,8 +951,8 @@ class MainWindow(QMainWindow):
         self.size_slider.setValue(int(self.cfg["thumb_size"]))
         self.size_slider.valueChanged.connect(self._on_thumb_size)
         srl.addWidget(self.size_slider)
-        self.sb_list = sbtn("list", "Details (Ctrl+2)", slot=lambda: self.active.set_view("list"), checkable=True)
-        self.sb_grid = sbtn("grid", "Large icons (Ctrl+1)", slot=lambda: self.active.set_view("grid"),
+        self.sb_list = sbtn("list", "Details (Ctrl+Shift+2)", slot=lambda: self.active.set_view("list"), checkable=True)
+        self.sb_grid = sbtn("grid", "Large icons (Ctrl+Shift+1)", slot=lambda: self.active.set_view("grid"),
                             checkable=True)
         sb.setSizeGripEnabled(False)
 
@@ -2421,6 +2421,8 @@ class MainWindow(QMainWindow):
     def set_active(self, pane):
         if pane in self.panes:
             self.explorer_active = pane
+            for p in self.panes:
+                p.shortcuts_on(p is pane)          # Ctrl+T, F5, Alt+←…: solo los del panel activo
         if hasattr(self, "sub_switch"):
             QTimer.singleShot(0, lambda p=pane: self.sync_commandbar(p))
         if pane is not self.active or not pane.property("active"):

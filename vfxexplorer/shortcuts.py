@@ -24,6 +24,10 @@ SHORTCUTS = [
         ("Ctrl+F", "Search"),
         ("Ctrl+B", "Subfolders: off › 1 level › all"),
         ("Ctrl+Shift+1  /  Ctrl+Shift+2", "Icons view / Details (list) view"),
+        ("Home  /  End", "First / last file (also with a search or filter on)"),
+        ("Page Up  /  Page Down", "One page up / down"),
+        ("Home  /  End in Quick access", "First / last entry (in the Workspace Pins: first / last pin)"),
+        ("Home  /  End in a folder tree", "The root / the last folder"),
     ]),
     ("Tabs", [
         ("Ctrl+T", "New tab"),
@@ -33,6 +37,7 @@ SHORTCUTS = [
     ]),
     ("Files", [
         ("F2", "Rename (in Quick access: only the name shown there, the folder keeps its name)"),
+        ("Ctrl+Click  ·  Shift+Click", "Add to the selection / select a range"),
         ("Ctrl+A", "Select all"),
         ("Del", "Send to the Recycle Bin (network drives: asks, deletes permanently)"),
         ("Shift+Del", "Delete permanently (asks)"),
@@ -58,7 +63,7 @@ SHORTCUTS = [
         ("↓  /  ↑", "Go to the results"),
     ]),
     ("VFX Library player", [
-        ("Space", "Play / pause"),
+        ("Space", "Play / pause (from the file list or the player)"),
         (",  /  .", "Previous / next frame"),
         ("Home", "First frame (with the player focused)"),
         ("Ctrl+1 … Ctrl+4", "Put the selected video / sequence / image / sound in slot 1–4"),

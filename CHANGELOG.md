@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.64.1
+
+- Dual pane: Ctrl+T, Ctrl+W, F5, Alt+← / →, Ctrl+C / X / V, Del, F2 and the other pane shortcuts work again (with two panes open none of them fired). They act on the active pane, also with the focus in the tree.
+- Settings › Pipeline: taller departments box (the tasks no longer get cut) and the layout below no longer jumps when you pick another department.
+- Name rules and Color filters: the pattern text is no longer cut, the colors are small squares and the drag handle is clearer.
+- Settings › Shortcuts: added Home / End / Page Up / Page Down; the view buttons show Ctrl+Shift+1 / 2.
+
 ## 0.64.0
 
 - Settings › Pipeline: the plates Input folder is a path inside the shot and can have subfolders (`_input`, `_input/plates`…).

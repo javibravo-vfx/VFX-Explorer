@@ -834,11 +834,17 @@ class FilePane(QFrame):
         for w in (self.search, self.filter, self.rec, self.crumb.edit):
             w.installEventFilter(self)
 
+    def shortcuts_on(self, on):
+        for s in getattr(self, "_pane_scs", []):
+            s.setEnabled(bool(on))
+
     def _view_shortcuts(self, v):
         a = self.app
 
         def sc(keys, fn):
-            QShortcut(QKeySequence(keys), v, fn, context=Qt.WidgetShortcut)
+            s = QShortcut(QKeySequence(keys), v)      # (PySide ignora context= en el constructor)
+            s.setContext(Qt.WidgetShortcut)
+            s.activated.connect(fn)
         sc(Qt.Key_Backspace, self.go_up)
         sc(QKeySequence.Delete, lambda: a.op_trash(self))
         sc("Shift+Del", lambda: a.op_trash(self, permanent=True))
@@ -853,8 +859,15 @@ class FilePane(QFrame):
             sc(f"Alt+{n}", lambda n=n: a.op_rating(self, n))
 
     def _pane_shortcuts(self):
+        """De toda la ventana (también con el foco en el árbol o en la dirección), pero con doble panel solo
+        quedan prendidos los del panel activo (si no, Qt los ve repetidos y no dispara ninguno)."""
+        self._pane_scs = []
+
         def sc(keys, fn):
-            QShortcut(QKeySequence(keys), self, fn, context=Qt.WidgetWithChildrenShortcut)
+            s = QShortcut(QKeySequence(keys), self)
+            s.setContext(Qt.WindowShortcut)
+            s.activated.connect(fn)
+            self._pane_scs.append(s)
         sc("Alt+Left", self.go_back)
         sc("Alt+Right", self.go_forward)
         sc("Alt+Up", self.go_up)
