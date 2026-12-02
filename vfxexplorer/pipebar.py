@@ -90,13 +90,26 @@ class PipelineBar(QWidget):
 
     # ---------------- util
     @staticmethod
-    def pretty(key, name):
-        """Solo para mostrar en el dropdown: _input → INPUT, comp → COMP, 8_lighting → Lighting."""
+    def apply_case(text, mode):
+        """as_is | upper | lower | cap (primera en mayúscula, el resto como está: comp → Comp, DMP y 3D quedan)."""
+        if mode == "upper":
+            return text.upper()
+        if mode == "lower":
+            return text.lower()
+        if mode == "cap":
+            return text[:1].upper() + text[1:]
+        return text
+
+    def pretty(self, key, name):
+        """Solo para mostrar en el dropdown (Settings › Pipeline): _input → INPUT, 8_lighting → Lighting."""
+        cfg = self.app.cfg
+        hide = cfg["pipeline_hide_prefix"] is not False
         if key == "dept":
-            return name.lstrip("_").upper() or name
+            t = re.sub(r"^\d+[_\-. ]+", "", name).lstrip("_") if hide else name
+            return self.apply_case(t or name, cfg["pipeline_dept_case"] or "upper")
         if key == "task":
-            t = re.sub(r"^\d+[_\-. ]*", "", name).replace("_", " ").strip()
-            return (t[:1].upper() + t[1:]) if t else name
+            t = re.sub(r"^\d+[_\-. ]*", "", name).replace("_", " ").strip() if hide else name
+            return self.apply_case(t or name, cfg["pipeline_task_case"] or "cap")
         return name
 
     def _v(self, k):
@@ -128,6 +141,16 @@ class PipelineBar(QWidget):
             return
         self.setToolTip(f"Root: {self.pipe.base()}  ·  config: {self.pipe.source}")
         self._fill("proj", self.pipe.projects(), self._v("proj"))
+        self.relabel()
+
+    def relabel(self):
+        """Mayúsculas / prefijos cambiados en Settings: reescribe lo que muestran Dept y Task."""
+        for key in ("dept", "task"):
+            cb = self.cbs[key]
+            for i in range(cb.count()):
+                v = cb.itemData(i)
+                if v:
+                    cb.setItemText(i, self.pretty(key, v))
 
     def eventFilter(self, obj, ev):
         from PySide6.QtCore import QEvent
@@ -247,11 +270,11 @@ class PipelineBar(QWidget):
         if not sh:
             m.addAction("Pick a shot first").setEnabled(False)
             return
-        inp = pipe.input_name()
-        ex = os.path.isdir(pipe.input_dir(p, s, sh))
-        a = m.addAction(("✓  " if ex else "") + inp + "   (plates)")
+        pr, rr = pipe.plates_rel(), pipe.refs_rel()
+        ex = os.path.isdir(pipe.plates_dir(p, s, sh)) and (not rr or os.path.isdir(pipe.refs_dir(p, s, sh)))
+        a = m.addAction(("✓  " if ex else "") + pr + "   (plates" + (" + references)" if rr else ")"))
         a.setEnabled(not ex)
-        a.setToolTip(inp + " \\ " + ", ".join(pipe.input_subs()))
+        a.setToolTip(pr.replace("/", " \\ ") + ("\n" + rr.replace("/", " \\ ") if rr else ""))
         a.triggered.connect(lambda: self._create("__input__"))
         m.addSeparator()
         for dep in pipe.departments():
@@ -323,6 +346,9 @@ class PipelineBar(QWidget):
             pd = pipe.plates_dir(p, s, sh)
             if pd and os.path.isdir(pd):
                 add("Plates  ▸  " + os.path.relpath(pd, pipe.shot_dir(p, s, sh)), pd, 1)
+            rd = pipe.refs_dir(p, s, sh)
+            if rd and os.path.isdir(rd):
+                add("References  ▸  " + os.path.relpath(rd, pipe.shot_dir(p, s, sh)), rd, 1)
             for dd in pipe.shot_subdirs(p, s, sh):
                 add(dd, os.path.join(pipe.shot_dir(p, s, sh), dd), 1)
         if d:

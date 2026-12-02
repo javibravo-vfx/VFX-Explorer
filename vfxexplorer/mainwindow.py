@@ -4758,6 +4758,8 @@ class MainWindow(QMainWindow):
                 self.pipeline.reload()
                 for pb in self.pipebars:
                     pb.reload()
+            for pb in self.pipebars:
+                pb.relabel()                       # mayúsculas / prefijos de los dropdowns
             self.colors.reload()
             self.update_palette_icon()
             self._cf_rules = None

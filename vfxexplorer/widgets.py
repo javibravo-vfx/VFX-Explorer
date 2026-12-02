@@ -1628,15 +1628,17 @@ class DeptEditor(QWidget):
         self._defaults = DEFAULT_DEPTS
         self.deps = copy.deepcopy(list(deps))
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 10, 0, 4)
+        lay.setContentsMargins(0, 6, 0, 0)
         lay.setSpacing(28)                         # aire entre la lista y los campos
         left = QVBoxLayout()
         left.setSpacing(6)
         left.addWidget(_sec_label("DEPARTMENTS"))
         self.lst = QListWidget()
         self.lst.setFixedWidth(232)
+        self.lst.setMaximumHeight(150)             # bajo: abajo van Plates y References
         self.lst.currentRowChanged.connect(self._load)
-        left.addWidget(self.lst, 1)
+        left.addWidget(self.lst)
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         bl = QHBoxLayout()
         for txt, tip, fn in (("＋", "Add a department", self._add), ("－", "Remove", self._remove),
                              ("▲", "Move up", lambda: self._move(-1)), ("▼", "Move down", lambda: self._move(1))):
@@ -1652,6 +1654,7 @@ class DeptEditor(QWidget):
         rd.clicked.connect(self._reset)
         bl.addWidget(rd)
         left.addLayout(bl)
+        left.addStretch(1)
         lay.addLayout(left)
         # a la derecha: cada campo con su título celeste arriba (FOLDER a la altura de DEPARTMENTS)
         self.form = QWidget()
@@ -1662,19 +1665,19 @@ class DeptEditor(QWidget):
         self.f_name.setPlaceholderText("Folder name inside the shot (3D, Comp, DMP…)")
         f.addWidget(_sec_label("FOLDER"))
         f.addWidget(self.f_name)
-        f.addSpacing(6)
+        f.addSpacing(2)
         self.f_has = QCheckBox("Has tasks  (Department › Task › folders)")
         f.addWidget(self.f_has)
-        f.addSpacing(6)
+        f.addSpacing(2)
         self.l_tasks = _sec_label("TASKS")
         f.addWidget(self.l_tasks)
         self.f_tasks = QPlainTextEdit()
         self.f_tasks.setPlaceholderText("One task per line; after «:» what goes inside its first folder\n"
                                         "1_matchmove: footage, textures\n7_fx: textures, cache")
-        self.f_tasks.setMinimumHeight(110)
-        self.f_tasks.setMaximumHeight(190)
+        self.f_tasks.setMinimumHeight(58)
+        self.f_tasks.setMaximumHeight(74)
         f.addWidget(self.f_tasks)
-        f.addSpacing(6)
+        f.addSpacing(2)
         self.l_folders = _sec_label("FOLDERS")
         f.addWidget(self.l_folders)
         self.f_folders = QLineEdit()
@@ -1895,24 +1898,46 @@ class SettingsDialog(QDialog):
                             "Sequences are folders starting with a number; shots start with PROJECT_."))
         self.p_deps = DeptEditor(app.pipeline.departments())
         pl.addRow(self.p_deps)
-        self.p_input = QLineEdit(cfg["pipeline_input"] if cfg["pipeline_input"] is not None else "_input")
-        self.p_input.setPlaceholderText("_input")
-        self.p_input_subs = QLineEdit(cfg["pipeline_input_subs"] if cfg["pipeline_input_subs"] is not None
-                                      else "plates, refs")
-        irow = QWidget()
-        il = QHBoxLayout(irow)
-        il.setContentsMargins(0, 0, 0, 0)
-        il.addWidget(self.p_input, 1)
-        il.addWidget(QLabel("  with"))
-        il.addWidget(self.p_input_subs, 2)
+        pipe = app.pipeline
+        self.p_input = QLineEdit(pipe.plates_rel())
+        self.p_input.setPlaceholderText("_input/plates")
         pl.addRow(_sec_label("PLATES"))
-        pl.addRow("Input folder:", irow)
-        pl.addRow("", _hint("Folder inside the shot where the plates arrive (the first subfolder is where they go). "
-                            "＋ creates it; the folder button jumps there."))
+        pl.addRow("Input folder:", self.p_input)
+        pl.addRow("", _hint("Path inside the shot where the plates arrive. Subfolders allowed: "
+                            "_input, _input/plates, IN/footage/plates…  ＋ creates it; the folder button jumps there."))
+        self.p_refs = QLineEdit(pipe.refs_rel())
+        self.p_refs.setPlaceholderText("_input/refs   (empty = none)")
+        pl.addRow(_sec_label("REFERENCES"))
+        pl.addRow("Reference folder:", self.p_refs)
+        pl.addRow("", _hint("Optional, also with subfolders. ＋ creates it with the plates; "
+                            "it shows in the shot menu of the folder button."))
         pl.addRow(_sec_label("DROPDOWNS"))
         self.p_only = QCheckBox("Dept dropdown shows only these departments (otherwise every folder of the shot)")
-        self.p_only.setChecked(app.pipeline.only_listed())
+        self.p_only.setChecked(pipe.only_listed())
         pl.addRow("", self.p_only)
+        cases = (("As the folder", "as_is"), ("UPPERCASE", "upper"), ("Capitalized", "cap"), ("lowercase", "lower"))
+
+        def case_combo(cur):
+            cb = QComboBox()
+            for label, key in cases:
+                cb.addItem(label, key)
+            cb.setCurrentIndex(max(0, cb.findData(cur)))
+            return cb
+        self.p_dcase = case_combo(cfg["pipeline_dept_case"] or "upper")
+        self.p_tcase = case_combo(cfg["pipeline_task_case"] or "cap")
+        crow = QWidget()
+        crl = QHBoxLayout(crow)
+        crl.setContentsMargins(0, 0, 0, 0)
+        crl.addWidget(self.p_dcase)
+        crl.addSpacing(14)
+        crl.addWidget(QLabel("Task / Stage:"))
+        crl.addWidget(self.p_tcase)
+        crl.addStretch(1)
+        pl.addRow("Dept names:", crow)
+        self.p_hidepre = QCheckBox("Hide the number prefixes (00_, 01_, 8_…) of the folders in the dropdowns")
+        self.p_hidepre.setToolTip("Off: the dropdowns show the full folder names (8_lighting, _input…)")
+        self.p_hidepre.setChecked(cfg["pipeline_hide_prefix"] is not False)
+        pl.addRow("", self.p_hidepre)
         self.p_loc = QComboBox()
         for label, key in (("Above the center pane", "center"), ("Left pane", "sidebar"), ("Hidden", "hidden")):
             self.p_loc.addItem(label, key)
@@ -1933,6 +1958,10 @@ class SettingsDialog(QDialog):
         cl.addRow("", _hint("By project: each pipeline project gets a color (or the one you set by hand) and "
                             "it gets lighter on sequences and shots. By name: the rules below. "
                             "Manual color always wins. Also changed with the colors button in the left pane."))
+        self.keepcol = QCheckBox("Default workspace: keep its colors on startup, even with «Reset to zero on startup»")
+        self.keepcol.setToolTip("Off: every time the app opens, Default starts with Manual colors.")
+        self.keepcol.setChecked(bool(cfg["ws_keep_default_colors"]))
+        cl.addRow("", self.keepcol)
         self.fcolor = QComboBox()
         self.fcolor.addItem("Yellow", "yellow")
         self.fcolor.addItem("Light blue", "blue")
@@ -1971,18 +2000,12 @@ class SettingsDialog(QDialog):
             i = self.lcolor.count() - 1
         self.lcolor.setCurrentIndex(i)
         cl.addRow("VFX Library lines:", self.lcolor)
-        self.rules = QPlainTextEdit(cfg["name_rules"] or DEFAULT_NAME_RULES)
-        self.rules.setMinimumHeight(220)
-        self.rules.setStyleSheet("font-family:Consolas,monospace; font-size:9pt;")
-        cl.addRow("Name rules:", self.rules)
+        from .ruleedit import RuleEditor
         from .core import DEFAULT_COLOR_FILTERS
-        cfv = cfg["color_filters"]
-        self.cfilters = QPlainTextEdit(DEFAULT_COLOR_FILTERS if cfv is None else cfv)
-        self.cfilters.setFont(QFont("Consolas", 9))
-        self.cfilters.setMinimumHeight(120)
-        rb = QPushButton("Restore default rules")
-        rb.clicked.connect(lambda: self.rules.setPlainText(DEFAULT_NAME_RULES))
-        cl.addRow("", rb)
+        self.rules = RuleEditor(cfg["name_rules"] or DEFAULT_NAME_RULES, DEFAULT_NAME_RULES, filters=False,
+                                mode=cfg["rules_editor_mode"] or "visual")
+        self.rules.setMinimumHeight(250)
+        cl.addRow("Name rules:", self.rules)
         tabs.addTab(cw, "Colors")
 
         # --- Color filters (separados de las etiquetas de color de carpetas)
@@ -1990,14 +2013,14 @@ class SettingsDialog(QDialog):
         fl = QFormLayout(fw)
         fl.addRow("", _hint("Paint file names by pattern. Turned on and off with the color filters button "
                             "next to the dual pane buttons."))
-        self.cfilters.setMinimumHeight(260)
+        cfv = cfg["color_filters"]
+        self.cfilters = RuleEditor(DEFAULT_COLOR_FILTERS if cfv is None else cfv, DEFAULT_COLOR_FILTERS, filters=True,
+                                   mode=cfg["cfilters_editor_mode"] or "visual", text_font=QFont("Consolas", 9))
+        self.cfilters.setMinimumHeight(320)
         fl.addRow("Rules:", self.cfilters)
-        fl.addRow("", _hint("One rule per line:  pattern = text color   ·   pattern = text color, background\n"
-                            "Several patterns with ;   ·   dir: only folders   ·   * and ? allowed   ·   # comment\n"
+        fl.addRow("", _hint("Text mode, one rule per line:  pattern = text color   ·   pattern = text color, background\n"
+                            "Several patterns with ;   ·   dir: only folders   ·   * and ? allowed   ·   # comment (off)\n"
                             "e.g.  *.exe;*.msi = #ff5c5c     *.zip;*.rar = #ff9f43     dir:_input = #3ecf8e"))
-        rf = QPushButton("Restore default filters")
-        rf.clicked.connect(lambda: self.cfilters.setPlainText(DEFAULT_COLOR_FILTERS))
-        fl.addRow("", rf)
         tabs.addTab(fw, "Color filters")
 
         # --- VFX Library
@@ -2118,8 +2141,12 @@ class SettingsDialog(QDialog):
         new_t = (cfg["colorspace"], cfg["use_chromaticities"], cfg["ffmpeg"], cfg["sidecar_previews"])
         cfg["pipeline_departments"] = self.p_deps.value()
         cfg["pipeline_only_depts"] = self.p_only.isChecked()
-        cfg["pipeline_input"] = self.p_input.text().strip().strip("\\/") or "_input"
-        cfg["pipeline_input_subs"] = self.p_input_subs.text().strip()
+        from .pipeline import Pipeline
+        cfg["pipeline_plates"] = "/".join(Pipeline._parts(self.p_input.text())) or "_input"
+        cfg["pipeline_refs"] = "/".join(Pipeline._parts(self.p_refs.text()))
+        cfg["pipeline_dept_case"] = self.p_dcase.currentData()
+        cfg["pipeline_task_case"] = self.p_tcase.currentData()
+        cfg["pipeline_hide_prefix"] = self.p_hidepre.isChecked()
         cfg["pipeline_location"] = self.p_loc.currentData()
         new_p = (cfg["pipeline_root"], cfg["pipeline_prefix"], cfg["pipeline_seq_exclude"],
                  json.dumps(cfg["pipeline_departments"]), cfg["pipeline_only_depts"])
@@ -2139,11 +2166,14 @@ class SettingsDialog(QDialog):
         cfg["tree_trace_width"] = self.twidth.value()
         cfg["tree_trace_color"] = self.tcolor.currentData()
         cfg["lib_tree_line_color"] = self.lcolor.currentData()
-        cfg["color_filters"] = self.cfilters.toPlainText()
+        cfg["color_filters"] = self.cfilters.text()
+        cfg["cfilters_editor_mode"] = self.cfilters.mode
+        cfg["ws_keep_default_colors"] = self.keepcol.isChecked()
         cfg["system_icons"] = self.sysicons.isChecked()
         cfg["review_live"] = self.revlive.isChecked()
         cfg["ws_remember_selection"] = self.wssel.isChecked()
-        cfg["name_rules"] = self.rules.toPlainText()
+        cfg["name_rules"] = self.rules.text()
+        cfg["rules_editor_mode"] = self.rules.mode
         cfg["viewer_res"] = self.vres.currentData()
         cfg["viewer_mem"] = self.vmem.value()
         cfg["viewer_autoplay"] = self.vauto.isChecked()

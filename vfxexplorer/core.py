@@ -967,7 +967,7 @@ class Config:
         "library_features": False,     # tags, rating y colecciones
         "folder_sizes": False,
         "tree_line_colors": True,
-        "color_mode": "project",
+        "color_mode": "manual",
         "name_rules": None,            # None = reglas por defecto
         "library_roots": [],
         "library_pane": {},
@@ -1009,7 +1009,15 @@ class Config:
         "pipeline_departments": None,   # None = DEFAULT_DEPTS (o lo que había en la config vieja)
         "pipeline_only_depts": None,
         "pipeline_input": None,         # carpeta de plates dentro del shot (None = "_input")
-        "pipeline_input_subs": None,    # sus subcarpetas (None = "plates, refs"); la primera = plates    # el desplegable Dept muestra solo los definidos
+        "pipeline_input_subs": None,    # (viejo) sus subcarpetas; se migra a pipeline_plates / pipeline_refs
+        "pipeline_plates": None,        # ruta de los plates dentro del shot, con subcarpetas (None = la vieja)
+        "pipeline_refs": None,          # ruta de las references dentro del shot ("" = no hay)
+        "pipeline_dept_case": "upper",  # dropdown Dept: as_is | upper | cap | lower
+        "pipeline_task_case": "cap",    # último dropdown (Task / Stage / Folder): as_is | upper | cap | lower
+        "pipeline_hide_prefix": True,   # dropdowns: sin los 00_ 01_ de las carpetas
+        "ws_keep_default_colors": False,  # Reset Default to zero on startup conserva los colores del Default
+        "rules_editor_mode": "visual",  # Name rules: visual | text
+        "cfilters_editor_mode": "visual",  # Color filters: visual | text
         "sys_view_defaults": 0,         # vistas por defecto de Downloads / Videos ya aplicadas
         # 0.7
         "lib_favorites": [],            # acceso rápido de la VFX Library

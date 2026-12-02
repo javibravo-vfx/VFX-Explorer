@@ -265,6 +265,74 @@ def test_pipeline_departments(tmp):
     assert p.dept_kind("MOR", "101", "MOR_101_010", "FX") == "task"
 
 
+def test_pipeline_plates_refs(tmp):
+    """Plates y references: rutas dentro del shot con subcarpetas; migración de la config vieja."""
+    from vfxexplorer.pipeline import Pipeline
+
+    class C(dict):
+        def __getitem__(self, k):
+            return self.get(k)
+    shot = os.path.join(tmp, "VFX-MOR", "101", "MOR_101_010")
+    os.makedirs(shot)
+    # config vieja: _input con plates, refs
+    p = Pipeline(C(pipeline_root=tmp, pipeline_prefix="VFX-", pipeline_seq_exclude=""))
+    assert p.plates_rel() == "_input/plates" and p.refs_rel() == "_input/refs"
+    p = Pipeline(C(pipeline_root=tmp, pipeline_prefix="VFX-", pipeline_seq_exclude="", pipeline_input="IN",
+                   pipeline_input_subs=""))
+    assert p.plates_rel() == "IN" and p.refs_rel() == ""
+    # nueva: subcarpetas, references aparte y vacías
+    p = Pipeline(C(pipeline_root=tmp, pipeline_prefix="VFX-", pipeline_seq_exclude="",
+                   pipeline_plates="_input\\footage/plates", pipeline_refs=""))
+    assert p.plates_rel() == "_input/footage/plates" and p.refs_dir("MOR", "101", "MOR_101_010") == ""
+    d = p.create_input("MOR", "101", "MOR_101_010")
+    assert d == os.path.join(shot, "_input", "footage", "plates") and os.path.isdir(d)
+    assert p.dept_kind("MOR", "101", "MOR_101_010", "_input") == "folder"
+    # respeta las mayúsculas de lo que ya existe en cada nivel
+    os.makedirs(os.path.join(shot, "REF", "Stills"))
+    p = Pipeline(C(pipeline_root=tmp, pipeline_prefix="VFX-", pipeline_seq_exclude="",
+                   pipeline_plates="_input/plates", pipeline_refs="ref/stills"))
+    assert p.refs_dir("MOR", "101", "MOR_101_010") == os.path.join(shot, "REF", "Stills")
+    assert [x.lower() for x in p.input_names()] == ["_input", "ref"]
+    assert p.dept_kind("MOR", "101", "MOR_101_010", "REF") == "folder"
+
+
+def test_pipeline_dropdown_names():
+    from vfxexplorer.pipebar import PipelineBar
+
+    class C(dict):
+        def __getitem__(self, k):
+            return self.get(k)
+
+    class B:
+        pretty = PipelineBar.pretty
+        apply_case = staticmethod(PipelineBar.apply_case)
+    b = B()
+    b.app = type("A", (), {})()
+    b.app.cfg = C()                                       # de fábrica: Dept en mayúsculas, Task como ahora
+    assert b.pretty("dept", "_input") == "INPUT" and b.pretty("dept", "Comp") == "COMP"
+    assert b.pretty("task", "8_lighting") == "Lighting" and b.pretty("task", "1_matchmove") == "Matchmove"
+    b.app.cfg = C(pipeline_dept_case="as_is", pipeline_task_case="upper", pipeline_hide_prefix=False)
+    assert b.pretty("dept", "_input") == "_input" and b.pretty("task", "8_lighting") == "8_LIGHTING"
+    b.app.cfg = C(pipeline_dept_case="cap", pipeline_task_case="lower")
+    assert b.pretty("dept", "DMP") == "DMP" and b.pretty("dept", "3D") == "3D"
+    assert b.pretty("dept", "comp") == "Comp" and b.pretty("task", "8_Lighting") == "lighting"
+
+
+def test_rule_editor_roundtrip():
+    from vfxexplorer.ruleedit import parse_rows, rows_to_text
+    from vfxexplorer.core import DEFAULT_COLOR_FILTERS, parse_color_filters
+    from vfxexplorer.colors import DEFAULT_NAME_RULES, parse_rules
+    rows = parse_rows(DEFAULT_COLOR_FILTERS, True)
+    assert [r["on"] for r in rows][:3] == [True, True, False]           # los # de ejemplo quedan apagados
+    assert any(r["dirs"] and r["pat"] == "_input" for r in rows)
+    assert any(r["bg"] == "#5a1f1f" for r in rows)
+    txt = rows_to_text(rows, True)
+    assert parse_color_filters(txt) == parse_color_filters(DEFAULT_COLOR_FILTERS)
+    assert parse_rows(txt, True) == rows
+    nr = parse_rows(DEFAULT_NAME_RULES, False)
+    assert parse_rules(rows_to_text(nr, False)) == parse_rules(DEFAULT_NAME_RULES)
+
+
 if __name__ == "__main__":
     from PySide6.QtCore import QCoreApplication
     app = QCoreApplication([])

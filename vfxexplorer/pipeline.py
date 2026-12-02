@@ -126,30 +126,70 @@ class Pipeline:
             return legacy_departments(self.cfg)
         return [d for d in v if (d.get("name") or "").strip()]
 
-    # ---------------- carpeta de plates / input
-    def input_name(self):
-        v = self.cfg["pipeline_input"]
-        return (v if v is not None else "_input").strip() or "_input"
+    # ---------------- carpeta de plates / references (rutas dentro del shot, con subcarpetas)
+    @staticmethod
+    def _parts(rel):
+        return [x for x in str(rel or "").replace("\\", "/").split("/") if x.strip() and x.strip() != "."]
 
-    def input_subs(self):
+    def _legacy_input(self):
+        """Config vieja: «_input» con «plates, refs» → (_input/plates, _input/refs)."""
+        inp = (self.cfg["pipeline_input"] or "_input").strip().strip("\\/") or "_input"
         v = self.cfg["pipeline_input_subs"]
-        return split_list("plates, refs" if v is None else v)
+        subs = split_list("plates, refs" if v is None else v)
+        plates = inp + "/" + subs[0] if subs else inp
+        refs = inp + "/" + subs[1] if len(subs) > 1 else ""
+        return plates, refs
+
+    def plates_rel(self):
+        v = self.cfg["pipeline_plates"]
+        v = self._legacy_input()[0] if v is None else v
+        return "/".join(self._parts(v)) or "_input"
+
+    def refs_rel(self):
+        v = self.cfg["pipeline_refs"]
+        v = self._legacy_input()[1] if v is None else v
+        return "/".join(self._parts(v))
+
+    def input_name(self):
+        """La carpeta de primer nivel del shot donde llegan los plates (_input en _input/plates)."""
+        return self._parts(self.plates_rel())[0]
+
+    def input_names(self):
+        """Carpetas de primer nivel de plates y references (para el desplegable Dept)."""
+        out = [self.input_name()]
+        r = self._parts(self.refs_rel())
+        if r and r[0].lower() != out[0].lower():
+            out.append(r[0])
+        return out
+
+    def _resolve(self, base, rel):
+        """base + rel respetando las mayúsculas de lo que ya exista en cada nivel."""
+        d = base
+        for part in self._parts(rel):
+            d = os.path.join(d, self._existing(d, part.strip()))
+        return d
 
     def input_dir(self, project, seq, shot):
-        return self.dept_path(project, seq, shot, self.input_name())
+        sd = self.shot_dir(project, seq, shot)
+        return self._resolve(sd, self.input_name()) if sd else ""
 
     def plates_dir(self, project, seq, shot):
-        d = self.input_dir(project, seq, shot)
-        subs = self.input_subs()
-        return os.path.join(d, self._existing(d, subs[0])) if (d and subs) else d
+        sd = self.shot_dir(project, seq, shot)
+        return self._resolve(sd, self.plates_rel()) if sd else ""
+
+    def refs_dir(self, project, seq, shot):
+        sd = self.shot_dir(project, seq, shot)
+        return self._resolve(sd, self.refs_rel()) if sd and self.refs_rel() else ""
 
     def create_input(self, project, seq, shot):
-        d = self.input_dir(project, seq, shot)
+        """＋: crea toda la cadena de plates (y la de references si está definida); devuelve la de plates."""
+        d = self.plates_dir(project, seq, shot)
         if not d:
             return ""
         os.makedirs(d, exist_ok=True)
-        for sub in self.input_subs():
-            os.makedirs(os.path.join(d, sub), exist_ok=True)
+        r = self.refs_dir(project, seq, shot)
+        if r:
+            os.makedirs(r, exist_ok=True)
         return d
 
     def only_listed(self):
@@ -231,7 +271,7 @@ class Pipeline:
         · «folder»: carpetas sueltas (_input)."""
         if not dept:
             return "task"
-        if dept.lower() == self.input_name().lower():
+        if dept.lower() in {x.lower() for x in self.input_names()}:
             return "folder"
         dd = self.dept_def(dept)
         if dd:
@@ -270,7 +310,7 @@ class Pipeline:
 
     # departamento = carpeta al nivel de 3D dentro del shot (3D, Comp, DMP, 2D…)
     def dept_filter(self):
-        return [d["name"].strip().lower() for d in self.departments()] + [self.input_name().lower()] \
+        return [d["name"].strip().lower() for d in self.departments()] + [x.lower() for x in self.input_names()] \
             if self.only_listed() else []
 
     def depts(self, project, seq, shot):

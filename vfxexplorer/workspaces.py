@@ -61,7 +61,7 @@ def apply_bonsai(app, lst):
         app.winbonsai.rebuild()
 
 
-FACTORY_COLORS = {"mode": "project", "lines": True, "cfilters": False}
+FACTORY_COLORS = {"mode": "manual", "lines": True, "cfilters": False}   # 0.64: el Default arranca en Manual
 
 
 def apply_colors(app, c):
@@ -441,8 +441,12 @@ class WorkspaceButton(QToolButton):
     def startup(self, start_path=None):
         """Al abrir la app: «Reset Default to zero on startup» y «Continue where you left off»."""
         cfg = self.app.cfg
+        keep = self._default_colors() if cfg["ws_reset_default"] and cfg["ws_keep_default_colors"] else None
         if cfg["ws_reset_default"]:
-            cfg["workspace_default_state"] = self._default_zero()
+            zero = self._default_zero()
+            if keep and zero:
+                zero["colors"] = keep
+            cfg["workspace_default_state"] = zero
         cur = self.current()
         if start_path:                            # se abrió con una carpeta: esa manda (no se rearma nada)
             return
@@ -457,7 +461,20 @@ class WorkspaceButton(QToolButton):
             self.refresh()
         elif target == DEFAULT and cfg["ws_reset_default"]:
             self._apply(self._default_zero())
+        if keep and target == DEFAULT:            # «keep its colors»: el reset no toca los colores del Default
+            apply_colors(self.app, keep)
+            if cfg["workspace_default_state"]:
+                cfg["workspace_default_state"]["colors"] = dict(keep)
         cfg.save()
+
+    def _default_colors(self):
+        """Los colores con los que quedó el Default (los guardados, o los actuales si se cerró estando en Default)."""
+        cfg = self.app.cfg
+        if self.current() == DEFAULT:
+            return {"mode": cfg["color_mode"] or "manual", "lines": bool(cfg["tree_line_colors"]),
+                    "cfilters": bool(cfg["color_filters_on"])}
+        st = cfg["workspace_default_state"] or {}
+        return dict(st["colors"]) if st.get("colors") else None
 
     def set_as_default(self):
         """La vista actual pasa a ser el «Default»: arranca así y su Reset vuelve acá (no a la de fábrica)."""

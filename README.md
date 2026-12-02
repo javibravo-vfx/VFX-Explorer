@@ -25,7 +25,7 @@ Get `VFXExplorer-win64.zip` from **[Releases](https://github.com/javibravo-vfx/V
 | **VFX Library** | Its own mode (Ctrl+Shift+L), with its tabs in the center between the viewer and the elements, that only browses **inside the library folders**. Its own tree and its own Quick access. Viewer on top and elements in a grid below: move with the arrow keys and each one plays by itself, looped. Plays EXR/JPG/PNG/DPX sequences, MOV/MP4 videos (with ffmpeg) and images / HDRIs. In multi-layer EXRs a selector switches **AOV / channel** (beauty, alpha, depth, normals…); data layers are shown without color conversion and normalized. Space: play/pause · `,` `.`: frame by frame. Drag an element onto a File Explorer tab to copy or move it there |
 | **Quick tags** | In the VFX Library, where the pipeline goes: pills like **Smoke, Fire, Explosion, Sparks, Dust, Water…** that show every element of the branch whose name, folder or tag matches (`Fire: fire, flame, fuego`). Several on = any of them. ＋ adds one, right-click edits, reorders or removes |
 | **Per-folder view** | Details view by default (This PC: tiles, Pictures: large icons). Every folder remembers its view, icon size, sort, grouping and the Details pane. View › «Apply this view to all folders» makes it the default |
-| **Color filters** | Toolbar button that paints file names by pattern (`*.exe = red` by default; text and background colors, `dir:` for folders), set in ⚙ › Colors |
+| **Color filters** | Toolbar button that paints file names by pattern (`*.exe = red` by default; text and background colors, `dir:` for folders), set in ⚙ › Color filters with a visual editor or as text |
 | **Text & PDF preview** | .ini, .txt, .json, .nk, .py… are shown in the whole Details pane, read-only and selectable; PDFs show their pages (and get a thumbnail in the grid) |
 | **Original icons** | Programs and documents show their own icon (exe, zip, pdf, office…), images/video/audio keep their thumbnails; can be turned off in ⚙ › General |
 | **WinRAR** | If it's installed, the right-click menu can extract archives (here, to a folder, files…) and add files to .rar / .zip |
@@ -79,7 +79,7 @@ Get `VFXExplorer-win64.zip` from **[Releases](https://github.com/javibravo-vfx/V
 In ⚙:
 - **Player**: mrv2, DJV or OpenRV to open sequences and videos on double click.
 - **EXR color space**: ACEScg by default (also used by the viewer).
-- **Colors**: folder color (yellow or light blue), automatic mode, name rules and tree lines.
+- **Colors**: folder color (yellow or light blue), automatic mode, name rules (visual editor or text) and tree lines.
 - **VFX Library**: viewer resolution, frame memory (how much of the loop stays cached), autoplay and loop.
 - **Pipeline**: root, project prefix, folders that aren't sequences, departments, departments with tasks and stage folders.
 

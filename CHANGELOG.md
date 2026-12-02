@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.64.0
+
+- Settings › Pipeline: the plates Input folder is a path inside the shot and can have subfolders (`_input`, `_input/plates`…).
+- New Reference folder, optional and also with subfolders. ＋ creates it with the plates and it shows in the shot menu.
+- Pipeline dropdowns: choose how department and task names look (as the folder, UPPERCASE, Capitalized, lowercase), and whether the `00_` / `01_` prefixes are hidden.
+- The departments box in Settings › Pipeline is shorter.
+- The Default workspace starts with Manual colors. New option in Settings › Colors to keep its colors even with «Reset to zero on startup».
+- Name rules and Color filters have a visual editor (pattern dropdown, color picker, on/off, drag to reorder), with a switch to the text mode.
+
 ## 0.63.1
 
 - VFX Library file pane: Home goes to the first file and Page Up / Page Down work, also with a search or filter on.
