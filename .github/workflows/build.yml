@@ -2,7 +2,7 @@ name: Build Windows
 
 on:
   push:
-    branches: [main, beta-0.61-fast]
+    branches: [main, beta-0.61-fast, fast-startup]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -47,7 +47,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           # cada prueba corta el paso si falla (pwsh solo mira el código de salida del último comando)
-          foreach ($t in "test_core", "test_fast_storage", "test_media_process", "test_media_transport") {
+          foreach ($t in "test_core", "test_fast_storage", "test_media_process", "test_media_transport", "test_startup") {
             python "tests/$t.py"
             if ($LASTEXITCODE -ne 0) { throw "$t falló ($LASTEXITCODE)" }
           }
@@ -105,6 +105,18 @@ jobs:
           $p = Start-Process -FilePath "dist\VFXExplorer\VFXExplorer.exe" -ArgumentList "--selftest","--require-ffmpeg" -Wait -PassThru
           Get-Content "$env:TEMP\vfxexplorer_selftest.log"
           if ($p.ExitCode -ne 0) { throw "selftest falló ($($p.ExitCode))" }
+
+      - name: Startup diagnostics (unprofiled and detailed)
+        shell: pwsh
+        run: |
+          foreach ($mode in "--startup-measure", "--startup-timing") {
+            Remove-Item "$env:TEMP\vfxexplorer_startup.log" -ErrorAction SilentlyContinue
+            $p = Start-Process -FilePath "dist\VFXExplorer\VFXExplorer.exe" -ArgumentList $mode -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Startup $mode failed ($($p.ExitCode))" }
+            if (-not (Test-Path "$env:TEMP\vfxexplorer_startup.log")) { throw "Startup $mode did not produce a log" }
+            Get-Content "$env:TEMP\vfxexplorer_startup.log"
+            if (-not (Select-String -Path "$env:TEMP\vfxexplorer_startup.log" -Pattern "^TOTAL until usable" -Quiet)) { throw "Incomplete startup log" }
+          }
 
       - name: NAS selftest del exe (OpenImageIO + procesos)
         timeout-minutes: 5

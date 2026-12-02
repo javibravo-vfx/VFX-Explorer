@@ -465,7 +465,7 @@ class WorkspaceButton(QToolButton):
             apply_colors(self.app, keep)
             if cfg["workspace_default_state"]:
                 cfg["workspace_default_state"]["colors"] = dict(keep)
-        cfg.save()
+        cfg.save_if_changed()
 
     def _default_colors(self):
         """Los colores con los que quedó el Default (los guardados, o los actuales si se cerró estando en Default)."""

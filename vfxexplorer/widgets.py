@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QStyledItemDelegate, QStyle, QWidget, QHBoxLayout
                                QDialogButtonBox, QComboBox, QSpinBox, QPushButton, QFileDialog, QCheckBox,
                                QTabWidget, QCompleter, QSizePolicy, QPlainTextEdit, QTreeWidget, QTreeWidgetItem, QAbstractItemView)
 
+from .startup_trace import add_page
 from .core import IS_WIN, human_size, fwd, find_tool
 from .imaging import COLORSPACES
 from .models import ROLE_ENTRY
@@ -1371,8 +1372,8 @@ class BreadcrumbBar(QWidget):
         self.edit.go.connect(self._commit)
         self.edit.editingFinished.connect(self._end_edit)
         self.edit.installEventFilter(self)
-        self.stack.addWidget(self.crumbs)
-        self.stack.addWidget(self.edit)
+        add_page(self.stack, self.crumbs, 'widgets.stack:crumbs')
+        add_page(self.stack, self.edit, 'widgets.stack:edit')
         self.setStyleSheet("""
             #crumbs { background:#2d2d2d; border:1px solid #333333; border-radius:5px; }
             #crumbs QToolButton { border:none; padding:4px 9px; color:#f3f3f3; border-radius:4px; font-size:10.5pt; }
