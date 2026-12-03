@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.65.7
+
+- Pipeline dropdowns work again from This PC and any folder outside the pipeline: the project list was cleared before it finished loading.
+
 ## 0.65.6
 
 - Fixed the app closing while searching with the filter pills on (VFX Library and File Explorer): a search thread could be released while it was still finishing.

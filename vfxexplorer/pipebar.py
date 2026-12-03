@@ -40,7 +40,9 @@ class PipelineBar(QWidget):
         self.pipe = app.pipeline
         self.vertical = vertical
         self.cbs = {}
-        self._gen = 0                          # cada lectura nueva invalida las que siguen en vuelo
+        self._gen = 0                          # sync/clear: cada lectura nueva invalida las que siguen en vuelo
+        self._rgen = 0                         # lista de proyectos (aparte: salir del pipeline no la cancela)
+        self._pgen = 0                         # elegir en un combo
         self._bridge = _Bridge(self)
         self._bridge.done.connect(lambda cb, r: cb(r))
         for key, ph in LEVELS:
@@ -154,8 +156,8 @@ class PipelineBar(QWidget):
 
     def reload(self):
         """Lista de proyectos, leída en otro hilo (el root del pipeline suele estar en el NAS)."""
-        self._gen += 1
-        g = self._gen
+        self._rgen += 1
+        g = self._rgen
         pipe = self.pipe
 
         def work():
@@ -164,7 +166,7 @@ class PipelineBar(QWidget):
             return pipe.projects()
 
         def done(projects):
-            if g != self._gen:
+            if g != self._rgen:
                 return
             ok = projects is not None
             for cb in self.cbs.values():
@@ -211,8 +213,8 @@ class PipelineBar(QWidget):
         """Elegir un nivel = navegar ahí. Los listados se leen en otro hilo."""
         p, s, sh, d, t = self._vals()
         pipe = self.pipe
-        self._gen += 1
-        g = self._gen
+        self._pgen += 1
+        g = self._pgen
         cur = self.app.explorer_active.current_dir() or ""
 
         def work():
@@ -236,7 +238,7 @@ class PipelineBar(QWidget):
             return out
 
         def done(out):
-            if out is None or g != self._gen:
+            if out is None or g != self._pgen:
                 return
             below = [k for k, _ in LEVELS][[k for k, _ in LEVELS].index(level) + 1:]
             for k in below:
