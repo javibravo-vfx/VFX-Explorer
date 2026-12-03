@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.65.5
+
+- Status bar: shows only the file name (the full path is in the tooltip), with a divider, in a narrower space like before.
+
 ## 0.65.4
 
 - Status bar: more room for the path, a gap before the icon size slider, and the shortened path no longer shows a letter cut in half (Windows display scaling).

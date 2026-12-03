@@ -979,10 +979,16 @@ class MainWindow(QMainWindow):
         srl.setContentsMargins(10, 0, 4, 0)
         srl.setSpacing(2)
         sb.addPermanentWidget(self.sb_right)
-        self.status_right = ElideLabel()          # ruta larga: «T:/VFX-…/2_review», sin pisar el slider
-        self.status_right.setMaximumWidth(420)
+        sep = QFrame()                            # divisor entre los botones de la izquierda y el archivo
+        sep.setFrameShape(QFrame.VLine)
+        sep.setFixedWidth(1)
+        sep.setStyleSheet("background:#3a3a3a; border:none;")
+        sep.setFixedHeight(16)
+        srl.addWidget(sep)
+        srl.addSpacing(8)
+        self.status_right = ElideLabel()          # solo el nombre del archivo (la ruta completa, en el tooltip)
         srl.addWidget(self.status_right, 1)
-        srl.addSpacing(14)                        # aire entre la ruta y el slider
+        srl.addSpacing(10)                        # aire entre el nombre y el slider
         self.size_slider = QSlider(Qt.Horizontal)
         self.size_slider.setRange(96, 320)
         self.size_slider.setFixedWidth(110)
@@ -1172,8 +1178,8 @@ class MainWindow(QMainWindow):
         self.cmd_right.setFixedWidth(max(self.cmd_right.layout().sizeHint().width(), rw))
         m = self.sb_right.layout().contentsMargins()          # mínimo: slider + 2 botones + un poco de ruta
         base = m.left() + m.right() + self.size_slider.width() + self.sb_list.sizeHint().width() \
-            + self.sb_grid.sizeHint().width() + 8 + 14
-        self.sb_right.setFixedWidth(max(base + 240, rw))
+            + self.sb_grid.sizeHint().width() + 8 + 1 + 8 + 10
+        self.sb_right.setFixedWidth(max(base + 150, rw))
         # buscador de ancho fijo (no baila) y, lado a lado, cada cabecera alineada con su panel
         self.gsearch_box.setFixedWidth(int(self.width() * 0.19))     # crece con la ventana
         A, B = self.paneA, self.paneB
@@ -2420,6 +2426,11 @@ class MainWindow(QMainWindow):
             return "#4cc2ff"
         return None
 
+    def _status_file(self, path):
+        """Barra de estado: solo el nombre del archivo; la ruta completa queda en el tooltip."""
+        self.status_right.setText(os.path.basename(path.rstrip("\\/")) or path)
+        self.status_right.setToolTip(fwd(path))
+
     def change_extension(self, pane, ents):
         """Cambia solo la extensión de uno o varios archivos (y de todos los frames de una secuencia)."""
         def ext_of(e):
@@ -2992,7 +3003,7 @@ class MainWindow(QMainWindow):
             self.pdf_pages.append(lb)
         self.details_stack.setCurrentIndex(2)
         self.pdf_area.verticalScrollBar().setValue(0)
-        self.status_right.setText(fwd(e.path))
+        self._status_file(e.path)
         self._pdf_src = (e.path, min(n, 40))
         QTimer.singleShot(0, lambda t=self.pdf_token: self._pdf_render_next(t, 0))
         return True
@@ -3075,7 +3086,7 @@ class MainWindow(QMainWindow):
         self.text_meta.setText(f"{human_size(e.size)} · {txt.count(chr(10)) + 1} lines · {fmt_time(e.mtime)} · "
                                f"{fwd(e.dirpath)}")
         self.details_stack.setCurrentIndex(1)
-        self.status_right.setText(fwd(e.path))
+        self._status_file(e.path)
         return True
 
     def _show_info(self, e):
@@ -3111,7 +3122,7 @@ class MainWindow(QMainWindow):
             f"<div style='font-size:10pt; font-weight:bold; color:#eee;'>{soft(e.name)}</div><table width='100%'>"
             + "".join(f"<tr><td class='k'>{k}</td><td>{v}</td></tr>" for k, v in rows))
         self.info.setText(self._info_base + "</table>")
-        self.status_right.setText(fwd(e.pattern_path("hash")))
+        self._status_file(e.pattern_path("hash"))
         ffprobe = find_tool(self.cfg["ffmpeg"], "ffprobe")
         self.thumbs.storage_pools.for_path(e.path).start(InfoTask(self.info_token, e, ffprobe, self.thumbs.index,
                                         bool(self.cfg["sidecar_previews"]), self.info_signals))
