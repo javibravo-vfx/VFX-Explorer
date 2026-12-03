@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.65.8
+
+- Middle click on Quick access, Workspace Pins or a folder tree opens that folder in a new tab. In the VFX Library it opens in the pane below the viewer. On a file pin it opens the file's folder.
+
 ## 0.65.7
 
 - Pipeline dropdowns work again from This PC and any folder outside the pipeline: the project list was cleared before it finished loading.

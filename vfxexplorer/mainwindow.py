@@ -86,6 +86,45 @@ class ChevronButton(QToolButton):
         p.end()
 
 
+class _MiddleTabs(QObject):
+    """Clic con el botón del medio en Quick access, Workspace Pins o un árbol del panel izquierdo:
+    abre ese lugar en una pestaña nueva (de File Explorer, o del panel de la VFX Library debajo del visor)."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.win = win
+        self.views = {}
+
+    def watch(self, view, lib):
+        self.views[view.viewport()] = (view, lib)
+        view.viewport().installEventFilter(self)
+
+    def eventFilter(self, obj, ev):
+        t = ev.type()
+        if t in (QEvent.MouseButtonPress, QEvent.MouseButtonRelease, QEvent.MouseButtonDblClick) \
+                and ev.button() == Qt.MiddleButton and obj in self.views:
+            if t == QEvent.MouseButtonRelease:
+                view, lib = self.views[obj]
+                self.open(view, view.indexAt(ev.position().toPoint()), lib)
+            return True                         # sin seleccionar ni «clic» normal
+        return False
+
+    def open(self, view, ix, lib):
+        if not ix.isValid():
+            return
+        path = ix.data(Qt.UserRole)
+        if not path or not isinstance(path, str):
+            return
+        if ix.data(Qt.UserRole + 6):            # pin de archivo: su carpeta (sin tocar el disco: puede ser el NAS)
+            path = os.path.dirname(path)
+        w = self.win
+        pane = w.libpane if lib else w.explorer_active
+        if lib and not pane.allowed(path):
+            return
+        pane.add_tab(path, activate=False)
+        w.status.setText(f"Opened in a new tab: {os.path.basename(path.rstrip(chr(92) + '/')) or path}")
+
+
 class ElideLabel(QLabel):
     """Texto de la barra de estado que se recorta con «…» en vez de empujar (y pisar) a los botones de al lado."""
 
@@ -492,6 +531,11 @@ class MainWindow(QMainWindow):
         self.tree_stack.addWidget(self.winbonsai)
 
         self.libside = LibrarySidebar(self)
+        self._middle = _MiddleTabs(self)            # botón del medio en el panel izquierdo → pestaña nueva
+        for w in (self.favs, self.wpins, self.tree, self.minitree, self.wintree, self.winbonsai):
+            self._middle.watch(w, lib=False)
+        for w in (self.lib_favs, self.lib_wpins, self.libside.tree):
+            self._middle.watch(w, lib=True)
         self.pipebar_side = PipelineBar(self, vertical=True)
         self.pipebars = [self.pipebar_top, self.pipebar_side]
         self.side_boxes = {}

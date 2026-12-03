@@ -32,6 +32,7 @@ SHORTCUTS = [
     ("Tabs", [
         ("Ctrl+T", "New tab"),
         ("Ctrl+W  ·  Middle click", "Close tab"),
+        ("Middle click on a folder", "Open it in a new tab (also in Quick access, Workspace Pins and the folder trees; in the VFX Library, in its pane below the viewer)"),
         ("Ctrl+Shift+T", "Reopen the last closed tab"),
         ("Ctrl+Tab  /  Ctrl+Shift+Tab", "Next / previous tab"),
     ]),
