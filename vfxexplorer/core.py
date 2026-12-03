@@ -1143,6 +1143,16 @@ class Config:
     def get(self, k, default=None):
         return self.data.get(k, default)
 
+    def save_if_changed(self):
+        """Startup only: skip an unchanged disk snapshot; preserve migrations/defaults."""
+        try:
+            with open(self.path, "r", encoding="utf-8") as f:
+                if json.load(f) == self.data:
+                    return
+        except (OSError, ValueError):
+            pass
+        self.save()
+
     def save(self):
         tmp = self.path + ".tmp"
         try:

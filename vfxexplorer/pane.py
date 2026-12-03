@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QSizePolicy, QFrame, QVBoxLayout, QHBoxLayout, QT
                                QCheckBox, QListView, QTreeView, QStackedWidget, QAbstractItemView, QHeaderView,
                                QLabel, QMenu, QWidget)
 
+from .startup_trace import add_page
 from .core import IS_WIN, FILTERS, parse_query, norm_key, same_path, THISPC, IMAGE_EXTS, reachable
 from .fileops import is_subpath, is_network_path
 from .models import (EntryModel, EntryProxy, ScanWorker, SearchWorker, ResolveWorker, DrivesWorker, ROLE_ENTRY, COLS,
@@ -820,8 +821,8 @@ class FilePane(QFrame):
             self._view_shortcuts(v)
 
         self.stack = QStackedWidget()
-        self.stack.addWidget(self.grid)
-        self.stack.addWidget(self.list)
+        add_page(self.stack, self.grid, 'pane.stack:grid')
+        add_page(self.stack, self.list, 'pane.stack:list')
         lay.addWidget(self.stack, 1)
 
         self.footer = QLabel()

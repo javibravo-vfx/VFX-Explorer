@@ -5,6 +5,7 @@ import os
 import json
 import time
 import hashlib
+import importlib.util
 import heapq
 import threading
 import subprocess
@@ -24,13 +25,27 @@ except Exception:  # pragma: no cover
 
 from .core import IS_WIN, VIDEO_EXTS, find_tool, net_root
 
+# Keep PDF capability detection cheap; load the native library on the first PDF.
 try:
-    import pypdfium2 as _pdfium
-    HAS_PDF = True
-except Exception:          # pragma: no cover
-    _pdfium = None
+    HAS_PDF = importlib.util.find_spec("pypdfium2") is not None
+except (ImportError, ValueError):
     HAS_PDF = False
+_pdfium = None
+_PDF_IMPORT_TRIED = False
 _PDF_LOCK = threading.Lock()     # pdfium no es thread-safe
+
+
+def _load_pdf_locked():
+    """Called under _PDF_LOCK; a missing/broken DLL is not retried per PDF."""
+    global _pdfium, HAS_PDF, _PDF_IMPORT_TRIED
+    if not _PDF_IMPORT_TRIED:
+        _PDF_IMPORT_TRIED = True
+        try:
+            import pypdfium2 as module
+            _pdfium = module
+        except Exception:
+            HAS_PDF = False
+    return _pdfium
 
 
 
@@ -73,6 +88,8 @@ def pdf_page_count(path):
     if not HAS_PDF:
         return 0
     with _PDF_LOCK:
+        if _load_pdf_locked() is None:
+            return 0
         try:
             d = _pdfium.PdfDocument(path)
             n = len(d)
@@ -87,6 +104,8 @@ def pdf_render(path, page=0, width=400):
     if not HAS_PDF:
         return QImage()
     with _PDF_LOCK:
+        if _load_pdf_locked() is None:
+            return QImage()
         try:
             d = _pdfium.PdfDocument(path)
             if page >= len(d):

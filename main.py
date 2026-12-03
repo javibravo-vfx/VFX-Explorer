@@ -114,6 +114,9 @@ def selftest():
             log.append(f"video thumb: {vimg.width()}x{vimg.height()} · info: {info.get('Resolution', info)}")
             ok = ok and not vimg.isNull()
         # PDF (pypdfium2 incluido en el exe)
+        if "pypdfium2" in sys.modules:
+            ok = False
+            log.append("PDFium loaded before the first PDF request")
         try:
             import pypdfium2 as pdfium
             pdf = os.path.join(tempfile.mkdtemp(), "test.pdf")
@@ -197,7 +200,7 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("VFX Explorer")
     _mark("QApplication")
-    for mod in ("numpy", "OpenImageIO", "pypdfium2"):
+    for mod in ("numpy", "OpenImageIO"):
         try:
             __import__(mod)
         except Exception:
@@ -207,8 +210,10 @@ def main():
     from vfxexplorer.mainwindow import MainWindow
     _mark("import app modules")
     apply_dark(app)
+    _mark("apply dark theme")
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
     timing = "--startup-timing" in sys.argv
+    measure = timing or "--startup-measure" in sys.argv
     prof = None
     if timing:
         import cProfile
@@ -223,16 +228,17 @@ def main():
 
     def ready():
         _mark("first paint / idle")
-        _write_timing(timing)
+        _write_timing(measure)
         if prof:
             import io
             import pstats
             out = io.StringIO()
             pstats.Stats(prof, stream=out).sort_stats("cumulative").print_stats(30)
             import tempfile
+            from vfxexplorer.startup_trace import stack_report
             with open(os.path.join(tempfile.gettempdir(), "vfxexplorer_startup.log"), "a", encoding="utf-8") as f:
-                f.write("\n" + out.getvalue())
-        if timing:
+                f.write("\n" + out.getvalue() + "\n" + stack_report())
+        if measure:
             QTimer.singleShot(300, w.close)
         elif crashlog:                            # ventana trabada > 3 s: pila de todos los hilos en freeze.log
             try:

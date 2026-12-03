@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QLineEdit, QPlainTextEdit, QTreeWidgetItem, QAppl
                                QTabBar, QStackedWidget, QTabWidget)
 
 from . import APP_NAME, VERSION
+from .startup_trace import add_page
 from .core import (safe_isdir, reachable, net_root, net_offline_roots, AUDIO_EXTS, Config, IS_WIN, data_dir, norm_key, fwd, human_size, fmt_time, compress_ranges, find_tool,
                    same_path, Entry, FILTERS, THISPC)
 from .library import Library, dir_target
@@ -271,9 +272,9 @@ class MainWindow(QMainWindow):
         pwl.setContentsMargins(0, 0, 0, 0)
         pwl.setContentsMargins(8, 0, 8, 0)
         pwl.addWidget(self.pipebar_top, 1)
-        self.ctx_stack.addWidget(pw)
-        self.ctx_stack.addWidget(self.tagbar)
-        self.ctx_stack.addWidget(QWidget())
+        add_page(self.ctx_stack, pw, 'mainwindow.ctx_stack:pw')
+        add_page(self.ctx_stack, self.tagbar, 'mainwindow.ctx_stack:tagbar')
+        add_page(self.ctx_stack, QWidget(), 'mainwindow.ctx_stack:QWidget()')
         self.ctx_stack.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)   # no fija el ancho mínimo de la ventana
         self.ctx_stack.setFixedHeight(34)
         self.pipe_frame = self.ctx_stack
@@ -447,10 +448,10 @@ class MainWindow(QMainWindow):
         self._drives_gen = 0
         QTimer.singleShot(0, self.reload_tree_drives)
         self.tree_stack = QStackedWidget()
-        self.tree_stack.addWidget(self.tree)
-        self.tree_stack.addWidget(self.minitree)
-        self.tree_stack.addWidget(self.wintree)
-        self.tree_stack.addWidget(self.winbonsai)
+        add_page(self.tree_stack, self.tree, 'mainwindow.tree_stack:tree')
+        add_page(self.tree_stack, self.minitree, 'mainwindow.tree_stack:minitree')
+        add_page(self.tree_stack, self.wintree, 'mainwindow.tree_stack:wintree')
+        add_page(self.tree_stack, self.winbonsai, 'mainwindow.tree_stack:winbonsai')
 
         self.libside = LibrarySidebar(self)
         self.pipebar_side = PipelineBar(self, vertical=True)
@@ -468,7 +469,7 @@ class MainWindow(QMainWindow):
             return box
 
         self.quick_stack = QStackedWidget()
-        self.quick_stack.addWidget(self.favs)
+        add_page(self.quick_stack, self.favs, 'mainwindow.quick_stack:favs')
         # librería: Quick access arriba y, en un workspace, VFX PINS abajo (partido en dos)
         self.lib_quick = QSplitter(Qt.Vertical)
         self.lib_quick.setChildrenCollapsible(False)
@@ -478,8 +479,8 @@ class MainWindow(QMainWindow):
         self.lib_quick.addWidget(self.libpins_box)
         self.lib_quick.setSizes([200, 200])
         self.libpins_box.setVisible(False)
-        self.quick_stack.addWidget(self.lib_quick)
-        self.quick_stack.addWidget(self.wpins)
+        add_page(self.quick_stack, self.lib_quick, 'mainwindow.quick_stack:lib_quick')
+        add_page(self.quick_stack, self.wpins, 'mainwindow.quick_stack:wpins')
         self.quick_title = self._section("QUICK ACCESS")
         # QUICK ACCESS | WORKSPACE PINS (las pestañas solo en un workspace que no sea Default)
         self.qa_tabs = QWidget()
@@ -704,8 +705,8 @@ class MainWindow(QMainWindow):
         self.tagbar.changed.connect(lambda labels, kws: self.libpane.set_pills(labels, kws))
 
         self.center_stack = QStackedWidget()
-        self.center_stack.addWidget(self.pane_split)
-        self.center_stack.addWidget(self.libpage)
+        add_page(self.center_stack, self.pane_split, 'mainwindow.center_stack:pane_split')
+        add_page(self.center_stack, self.libpage, 'mainwindow.center_stack:libpage')
         self.center_stack.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
         self.center_stack.setMinimumWidth(220)
 
@@ -769,9 +770,9 @@ class MainWindow(QMainWindow):
         self.pdf_pages = []
         self.pdf_token = 0
         self.details_stack = QStackedWidget()
-        self.details_stack.addWidget(sa)
-        self.details_stack.addWidget(tp)
-        self.details_stack.addWidget(self.pdf_area)
+        add_page(self.details_stack, sa, 'mainwindow.details_stack:sa')
+        add_page(self.details_stack, tp, 'mainwindow.details_stack:tp')
+        add_page(self.details_stack, self.pdf_area, 'mainwindow.details_stack:pdf_area')
         self.info_area = QWidget()
         dsl = QVBoxLayout(self.info_area)
         dsl.setContentsMargins(0, 0, 0, 0)
@@ -813,8 +814,8 @@ class MainWindow(QMainWindow):
         self.rt_details.clicked.connect(lambda: self._right_tab("details"))
         self.rt_notes.clicked.connect(lambda: self._right_tab("notes"))
         self.right_stack = QStackedWidget()
-        self.right_stack.addWidget(self.details_stack)
-        self.right_stack.addWidget(self.notes)
+        add_page(self.right_stack, self.details_stack, 'mainwindow.right_stack:details_stack')
+        add_page(self.right_stack, self.notes, 'mainwindow.right_stack:notes')
         self.right_stack.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
         dsl.addWidget(rt)
         dsl.addWidget(self.right_stack, 1)

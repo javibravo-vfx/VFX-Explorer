@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.65.3-startup-beta
+
+- Experimental startup branch: defer PDFium until the first PDF; keep NumPy and OpenImageIO eager to preserve image loading.
+- Skip the workspace startup config write if its on-disk JSON is unchanged (migrations and changes still persist).
+- Add per-stack timings to `--startup-timing`, isolate theme timing, and add `--startup-measure` for unprofiled startup measurements.
+- No changes to thumbnail scheduling, scroll, NAS routing, workspace layout, or image decoding. First PDF can incur the deferred import cost. Cold Windows A/B validation pending.
+
 ## 0.65.2
 
 - VFX Library on the NAS: if reading a folder fails while the NAS wakes up, the viewer no longer retries the folder preview from the window. New test with a NAS that takes 3–30 s to answer and quick folder changes.
