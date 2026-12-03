@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.65.1
+
+- VFX Library on the NAS: picking a folder or a 3D file no longer freezes the window while the NAS wakes up. The preview image of the folder is looked up in the background.
+- freeze.log: a single watcher, which now records every thread even when the freeze comes from a native library.
+
 ## 0.65.0
 
 - File extensions are hidden in Name, like Windows (the Type column shows the type). Renaming with F2 keeps the extension. Option in Settings › General; turned off, it works as before.

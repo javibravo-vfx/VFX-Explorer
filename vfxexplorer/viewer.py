@@ -755,6 +755,12 @@ class Viewer(QWidget):
                     out["info"] = probe_video(e.path, ffprobe)
                 except Exception:
                     out["info"] = None
+        if e.cat in ("model", "dir") and self.app.cfg["sidecar_previews"]:
+            # buscar la imagen de preview lista la carpeta: en el NAS, acá (otro hilo) y no en _start
+            try:
+                out["sidecar"] = imaging.find_sidecar(e, self.app.thumbs.index)
+            except Exception:
+                out["sidecar"] = None
         return out
 
     def _set_layers(self, layers):
@@ -803,7 +809,7 @@ class Viewer(QWidget):
         elif e.cat == "image" or (e.cat in ("model", "dir") and self.app.cfg["sidecar_previews"]):
             path = e.path
             if e.cat in ("model", "dir"):
-                path = imaging.find_sidecar(e, self.app.thumbs.index)
+                path = prep["sidecar"] if "sidecar" in prep else imaging.find_sidecar(e, self.app.thumbs.index)
             if path and imaging.can_decode(os.path.splitext(path)[1]):
                 src = StillSource(path, settings, max(maxdim, 1600))
         if src is None:

@@ -206,7 +206,6 @@ class MainWindow(QMainWindow):
         self._net_known_bad = set(net_offline_roots())
         self.net_timer = QTimer(self, interval=4000, timeout=self._net_watch)
         self.net_timer.start()
-        self._start_freeze_watch()
         QTimer.singleShot(2500, self._prewarm_network_decoders)
 
     def _prewarm_network_decoders(self):
@@ -2693,36 +2692,6 @@ class MainWindow(QMainWindow):
         self.wintree.refresh_colors()
         self.winbonsai.refresh_colors()
         self.minitree.refresh_colors()
-
-    def _start_freeze_watch(self):
-        """Diagnóstico: si la ventana se traba más de 2 s, anota en VFXExplorer_data/freeze.log qué estaba
-        haciendo (para encontrar lo que traba con el NAS). No cuesta nada mientras todo anda."""
-        import threading
-        import time as _t
-        import traceback as _tb
-        self._hb = _t.monotonic()
-        self._hb_timer = QTimer(self, interval=250, timeout=lambda: setattr(self, "_hb", _t.monotonic()))
-        self._hb_timer.start()
-        log = os.path.join(self.data_dir, "freeze.log")
-        main_id = threading.main_thread().ident
-
-        def watch():
-            logged = False
-            while True:
-                _t.sleep(0.5)
-                stall = _t.monotonic() - self._hb
-                if stall > 2.0 and not logged:
-                    logged = True
-                    try:
-                        fr = sys._current_frames().get(main_id)
-                        stack = "".join(_tb.format_stack(fr)) if fr is not None else "?"
-                        with open(log, "a", encoding="utf-8") as f:
-                            f.write(f"\n=== {_t.strftime('%Y-%m-%d %H:%M:%S')} · window stuck > 2 s ===\n{stack}")
-                    except Exception:
-                        pass
-                elif stall < 1.0:
-                    logged = False
-        threading.Thread(target=watch, daemon=True).start()
 
     def _net_watch(self):
         bad = set(net_offline_roots())
