@@ -4,7 +4,7 @@
 import os
 
 from PySide6.QtCore import (Qt, Signal, QSize, QTimer, QEvent, QItemSelectionModel, QRect, QPersistentModelIndex,
-                            QModelIndex, QRectF, QPointF, QPoint)
+                            QModelIndex, QRectF, QPointF, QPoint, QThread)
 from PySide6.QtGui import QKeySequence, QShortcut, QCursor, QPainter, QPainterPath, QColor, QPen, QFont
 from PySide6.QtWidgets import (QSizePolicy, QFrame, QVBoxLayout, QHBoxLayout, QTabBar, QToolButton, QLineEdit, QComboBox,
                                QCheckBox, QListView, QTreeView, QStackedWidget, QAbstractItemView, QHeaderView,
@@ -258,15 +258,20 @@ class ListView(_ViewMixin, QTreeView):
         self._invalidate_nums()
 
     def _invalidate_nums(self, *a):
+        """Se llama en cada tanda de filas (una búsqueda manda cientos): el estilo de la cabecera solo se toca
+        si cambia, porque setStyleSheet repolishea todo y con muchas tandas trababa la ventana varios segundos."""
         self._nums = None
         if self.numbers_on():
             n = max(1, self.model().rowCount())
             ind = max(30, self.fontMetrics().horizontalAdvance(str(n)) + 18)
             if ind != self.indentation():
                 self.setIndentation(ind)
-            self.header().setStyleSheet(f"QHeaderView::section:first {{ padding-left:{ind + 8}px; }}")
+            css = f"QHeaderView::section:first {{ padding-left:{ind + 8}px; }}"
         else:
-            self.header().setStyleSheet("")
+            css = ""
+        if css != getattr(self, "_nums_css", None):
+            self._nums_css = css
+            self.header().setStyleSheet(css)
         self.viewport().update()
 
     def _row_numbers(self):
@@ -1809,7 +1814,18 @@ class FilePane(QFrame):
 
     def _track(self, w):
         self.workers.add(w)
-        w.finished.connect(lambda w=w: self.workers.discard(w))
+        w.finished.connect(lambda w=w: self._release(w))
+
+    def _release(self, w):
+        """Soltar un hilo recién terminado. «finished» llega cuando el hilo todavía está saliendo: si Python
+        suelta la referencia en ese instante, Qt destruye un QThread vivo y la app se cierra (pasaba al buscar
+        con las pastillas, que arrancan y cancelan búsquedas seguidas). Se espera a que salga del todo."""
+        if QThread.currentThread() is w:
+            QTimer.singleShot(0, lambda: self._release(w))
+            return
+        if not w.isFinished():
+            w.wait(2000)
+        self.workers.discard(w)
 
     def _scan_done(self, gen, path, entries, err):
         if gen != self.gen:
@@ -1965,8 +1981,10 @@ class FilePane(QFrame):
             return
         self.search_worker = None
         self.flush_timer.stop()
-        self._flush_pending()
-        self._sort()
+        if self._pending:
+            self._flush_pending()              # ya ordena: no ordenar dos veces miles de resultados
+        else:
+            self._sort()
         extra = f" (limit {SearchWorker.MAX_RESULTS})" if capped else ""
         self._set_banner(found, capped=capped)
         self._update_status(f"{'Search in' if self.search.text().strip() else 'All contents of'} "

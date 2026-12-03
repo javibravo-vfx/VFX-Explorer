@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.65.6
+
+- Fixed the app closing while searching with the filter pills on (VFX Library and File Explorer): a search thread could be released while it was still finishing.
+- Searching with row numbers on no longer freezes the window for seconds: the list header style was rebuilt for every batch of results.
+- At the end of a search the results are sorted once instead of twice.
+- No error on closing the app while thumbnails are still loading.
+
 ## 0.65.5
 
 - Status bar: shows only the file name (the full path is in the tooltip), with a divider, in a narrower space like before.

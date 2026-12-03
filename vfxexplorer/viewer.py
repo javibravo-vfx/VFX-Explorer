@@ -690,8 +690,18 @@ class Viewer(QWidget):
             except Exception:
                 pass
             self._old_threads.append(t)
-            t.finished.connect(lambda t=t: self._old_threads.remove(t) if t in self._old_threads else None)
+            t.finished.connect(lambda t=t: self._drop_old(t))
             self.thread = None
+
+    def _drop_old(self, t):
+        """Soltar el hilo viejo solo cuando terminó del todo (soltarlo al recibir «finished» puede cerrar la app)."""
+        if QThread.currentThread() is t:
+            QTimer.singleShot(0, lambda: self._drop_old(t))
+            return
+        if not t.isFinished():
+            t.wait(2000)
+        if t in self._old_threads:
+            self._old_threads.remove(t)
 
     def _layer_changed(self, i):
         if 0 <= i < len(self._layers):

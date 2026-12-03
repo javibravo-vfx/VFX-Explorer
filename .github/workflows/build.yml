@@ -47,7 +47,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           # cada prueba corta el paso si falla (pwsh solo mira el código de salida del último comando)
-          foreach ($t in "test_core", "test_fast_storage", "test_media_process", "test_media_transport", "test_viewer_nas") {
+          foreach ($t in "test_core", "test_fast_storage", "test_media_process", "test_media_transport", "test_viewer_nas", "test_search_stress") {
             python "tests/$t.py"
             if ($LASTEXITCODE -ne 0) { throw "$t falló ($LASTEXITCODE)" }
           }
