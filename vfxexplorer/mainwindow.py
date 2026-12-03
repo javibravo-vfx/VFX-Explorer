@@ -2816,6 +2816,45 @@ class MainWindow(QMainWindow):
         for pb in self.pipebars:
             pb.reload()
 
+    def dir_listed(self, path, names):
+        """Una carpeta se acaba de listar en un panel: los árboles que ya la tenían abierta quedan con las mismas
+        subcarpetas (aparecen las nuevas, se van las borradas o renombradas). Sin leer el disco otra vez."""
+        if not path or path.startswith("::"):
+            return
+        low = {n.lower() for n in names}
+        for t in (self.tree, self.wintree):        # árboles completos: misma lista que el panel
+            if t.mini:
+                continue
+            it = t._items.get(t._key(path))
+            if it is None or not it.data(0, Qt.UserRole + 1):
+                continue
+            kids = {it.child(i).text(0).lower() for i in range(it.childCount())}
+            if kids != low:
+                t._apply_names(it, path, list(names))
+                t.apply_hidden()
+        for t in (self.minitree, self.winbonsai):  # Mini tree / Bonsai: solo se van las que ya no existen
+            it = t._items.get(t._key(path))
+            if it is None:
+                continue
+            gone = [it.child(i).data(0, Qt.UserRole) for i in range(it.childCount())
+                    if it.child(i).text(0).lower() not in low and it.child(i).data(0, Qt.UserRole)]
+            for g in gone:
+                t.remove(g)
+        ls = self.libside                          # árbol de la VFX Library
+        it = ls._find(path) if hasattr(ls, "_find") else None
+        if it is not None and it.data(0, Qt.UserRole + 1):
+            have = {}
+            for i in range(it.childCount()):
+                cp = it.child(i).data(0, Qt.UserRole)
+                if cp:
+                    have[os.path.basename(cp.rstrip("\\/")).lower()] = it.child(i)
+            vis = {n.lower() for n in names if not n.startswith(".")}
+            if set(have) != vis:
+                for k, c in have.items():
+                    if k not in vis:
+                        it.removeChild(c)
+                ls._fill(it, path, [n for n in names if not n.startswith(".")])
+
     def refresh_dirs(self, dirs):
         keys = {norm_key(d) for d in dirs if d}
         for d in dirs:

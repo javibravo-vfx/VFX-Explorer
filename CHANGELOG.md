@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.65.9
+
+- The folder trees on the left update when you create, delete or rename a folder (also from another program, once the folder is listed again). This applies to the File Explorer tree, the Windows-style tree, Mini tree, Bonsai and the VFX Library tree. It doesn't read the disk again.
+
 ## 0.65.8
 
 - Middle click on Quick access, Workspace Pins or a folder tree opens that folder in a new tab. In the VFX Library it opens in the pane below the viewer. On a file pin it opens the file's folder.

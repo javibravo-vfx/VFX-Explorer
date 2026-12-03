@@ -1855,6 +1855,10 @@ class FilePane(QFrame):
                     self._live_prev = None
         self.model.group_mode = self.effective_group(virtual=False)
         self.model.set_entries(entries, path, virtual=False)
+        if not err and hasattr(self.app, "dir_listed"):
+            # los árboles del panel izquierdo se ponen al día con lo que se acaba de leer (carpeta creada,
+            # borrada o renombrada, acá o desde otro programa) sin volver a leer el disco
+            self.app.dir_listed(path, [e.name for e in entries if e.kind == "dir" and same_path(e.dirpath, path)])
         self._apply_columns(folder_default=False)
         self._set_banner(None)
         self._grid_uniform()
