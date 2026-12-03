@@ -119,7 +119,10 @@ class ElideLabel(QLabel):
         self._elide()
 
     def _elide(self):
-        QLabel.setText(self, self.fontMetrics().elidedText(self._full, self._mode, max(0, self.width() - 2)))
+        # contentsRect (sin márgenes del estilo) y un resto de seguridad: con escala de Windows al 125/150 %
+        # el ancho medido redondea distinto que el dibujado y la última letra quedaba cortada a medias
+        w = max(0, self.contentsRect().width() - 2 * self.margin() - self.indent() * (self.indent() > 0) - 8)
+        QLabel.setText(self, self.fontMetrics().elidedText(self._full, self._mode, w))
 
 
 class SubfolderSwitch(QWidget):
@@ -977,8 +980,9 @@ class MainWindow(QMainWindow):
         srl.setSpacing(2)
         sb.addPermanentWidget(self.sb_right)
         self.status_right = ElideLabel()          # ruta larga: «T:/VFX-…/2_review», sin pisar el slider
-        self.status_right.setMaximumWidth(260)
+        self.status_right.setMaximumWidth(420)
         srl.addWidget(self.status_right, 1)
+        srl.addSpacing(14)                        # aire entre la ruta y el slider
         self.size_slider = QSlider(Qt.Horizontal)
         self.size_slider.setRange(96, 320)
         self.size_slider.setFixedWidth(110)
@@ -1168,8 +1172,8 @@ class MainWindow(QMainWindow):
         self.cmd_right.setFixedWidth(max(self.cmd_right.layout().sizeHint().width(), rw))
         m = self.sb_right.layout().contentsMargins()          # mínimo: slider + 2 botones + un poco de ruta
         base = m.left() + m.right() + self.size_slider.width() + self.sb_list.sizeHint().width() \
-            + self.sb_grid.sizeHint().width() + 8
-        self.sb_right.setFixedWidth(max(base + 140, rw))
+            + self.sb_grid.sizeHint().width() + 8 + 14
+        self.sb_right.setFixedWidth(max(base + 240, rw))
         # buscador de ancho fijo (no baila) y, lado a lado, cada cabecera alineada con su panel
         self.gsearch_box.setFixedWidth(int(self.width() * 0.19))     # crece con la ventana
         A, B = self.paneA, self.paneB

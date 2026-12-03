@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.65.4
+
+- Status bar: more room for the path, a gap before the icon size slider, and the shortened path no longer shows a letter cut in half (Windows display scaling).
+
 ## 0.65.3
 
 - Status bar: a long path or message is shortened with «…» (full text in the tooltip) instead of overlapping the icon size slider and the view buttons.
