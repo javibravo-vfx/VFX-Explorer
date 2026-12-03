@@ -263,7 +263,12 @@ jobs:
           if (-not $done) { $p.Kill(); throw "el auxiliar no terminó en 4 minutos" }
           # la versión nueva confirmó y se cierra sola; si quedara abierta, se cierra acá
           $w = Get-Process VFXExplorer -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$app*" }
-          foreach ($x in $w) { if (-not $x.WaitForExit(30000)) { $x.Kill() } }
+          foreach ($x in $w) { if (-not $x.WaitForExit(30000)) { Write-Host "new version still open: killing"; $x.Kill() } }
+          foreach ($f in "startup.log", "crash.log", "freeze.log") {
+            $fp = "$app\VFXExplorer_data\$f"
+            if (Test-Path $fp) { Write-Host "--- $f"; Get-Content $fp | Select-Object -Last 40 } else { Write-Host "--- no $f" }
+          }
+          Get-ChildItem "$app\VFXExplorer_data\update" | ForEach-Object { Write-Host "update\$($_.Name)" }
           if ($p.ExitCode -ne 0) { throw "el auxiliar terminó con $($p.ExitCode)" }
           if ((Get-Content "$app\README.md") -ne "NEW BUILD") { throw "no se reemplazó el paquete" }
           if (Test-Path "$app\_internal\obsolete_old.dll") { throw "quedó un archivo viejo del paquete" }
