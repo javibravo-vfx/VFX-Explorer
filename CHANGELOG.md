@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.66.1
+
+- Image viewer: PhotoLiteFast is also found in a folder next to VFX Explorer's folder (for example `Portable\VFXExplorer` and `Portable\PhotoLiteFast`), not only inside it. VFX Explorer's own folder still comes first.
+
 ## 0.66.0
 
 - File Explorer folder trees: Rename… (right click or F2) renames the folder. A pane that was inside it follows it to the new name.

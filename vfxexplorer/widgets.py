@@ -1797,10 +1797,10 @@ class SettingsDialog(QDialog):
         from .core import find_image_viewer
         auto = find_image_viewer()
         if auto:
-            self.img_viewer.setPlaceholderText(f"Auto: {os.path.basename(auto)} (next to VFX Explorer)")
+            self.img_viewer.setPlaceholderText(f"Auto: {auto}")
         lay.addRow("Image viewer:", w)
-        lay.addRow("", _hint("Opens images on double click. Empty = PhotoLiteFast*.exe if it is next to "
-                             "VFX Explorer" + (f" (found: {os.path.basename(auto)})" if auto else "")
+        lay.addRow("", _hint("Opens images on double click. Empty = PhotoLiteFast*.exe in VFX Explorer's folder "
+                             "or in a PhotoLite… folder next to it" + (f" (found: {os.path.basename(auto)})" if auto else "")
                              + ", otherwise the default app."))
         w, self.hdr_app = self._path_row(cfg["hdr_app"], "Program for EXR / HDR", exe_f)
         self.hdr_viewer = QCheckBox("Use the image viewer")
