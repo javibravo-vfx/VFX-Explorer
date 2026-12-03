@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.66.2
+
+- Quick access and Workspace Pins (File Explorer and VFX Library): only the entry of the current folder stays selected, in both directions.
+- VFX Library Workspace Pins: the arrow keys move through the pins again.
+- Clicking the empty area of Quick access or Workspace Pins makes the selected entry dimmer.
+- File Explorer trees: renaming a folder, or the name shown for a Quick access entry or pin, is done on the text itself (F2 or right click), like Quick access. No dialog.
+
 ## 0.66.1
 
 - Image viewer: PhotoLiteFast is also found in a folder next to VFX Explorer's folder (for example `Portable\VFXExplorer` and `Portable\PhotoLiteFast`), not only inside it. VFX Explorer's own folder still comes first.
