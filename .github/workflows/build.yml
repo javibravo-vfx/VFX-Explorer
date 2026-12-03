@@ -233,6 +233,7 @@ jobs:
 
       - name: Auto update (paquete real, reemplazo, datos, bloqueo y rollback)
         shell: pwsh
+        timeout-minutes: 10
         run: |
           $ErrorActionPreference = "Stop"
           # 1) el ZIP que se publica pasa la validación del updater
@@ -256,8 +257,13 @@ jobs:
           #    que confirma que arrancó y se cierra sola
           $dummy = Start-Process pwsh -ArgumentList "-NoProfile -Command Start-Sleep 3" -PassThru
           $env:VFX_UPDATE_TEST_EXIT = "1"
-          $p = Start-Process "$stage\VFXExplorer.exe" -ArgumentList "--apply-update --target `"$app`" --pid $($dummy.Id) --token ci1 --version 9.9.9" -Wait -PassThru
+          $p = Start-Process "$stage\VFXExplorer.exe" -ArgumentList "--apply-update --target `"$app`" --pid $($dummy.Id) --token ci1 --version 9.9.9" -PassThru
+          $done = $p.WaitForExit(240000)          # solo el auxiliar (no los procesos que abre)
           Get-Content "$app\VFXExplorer_data\update\update.log"
+          if (-not $done) { $p.Kill(); throw "el auxiliar no terminó en 4 minutos" }
+          # la versión nueva confirmó y se cierra sola; si quedara abierta, se cierra acá
+          $w = Get-Process VFXExplorer -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$app*" }
+          foreach ($x in $w) { if (-not $x.WaitForExit(30000)) { $x.Kill() } }
           if ($p.ExitCode -ne 0) { throw "el auxiliar terminó con $($p.ExitCode)" }
           if ((Get-Content "$app\README.md") -ne "NEW BUILD") { throw "no se reemplazó el paquete" }
           if (Test-Path "$app\_internal\obsolete_old.dll") { throw "quedó un archivo viejo del paquete" }
@@ -274,7 +280,8 @@ jobs:
           "NEWER BUILD" | Set-Content "$stage\README.md"
           $lock = [System.IO.File]::Open("$app\licenses\THIRD-PARTY-NOTICES.md", "Open", "Read", "None")
           try {
-            $p = Start-Process "$stage\VFXExplorer.exe" -ArgumentList "--apply-update --target `"$app`" --pid 0 --token ci2 --version 9.9.10 --no-relaunch --lock-wait 2" -Wait -PassThru
+            $p = Start-Process "$stage\VFXExplorer.exe" -ArgumentList "--apply-update --target `"$app`" --pid 0 --token ci2 --version 9.9.10 --no-relaunch --lock-wait 2" -PassThru
+            if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "el auxiliar no terminó" }
           } finally { $lock.Close() }
           Get-Content "$app\VFXExplorer_data\update\update.log" | Select-Object -Last 3
           if ($p.ExitCode -ne 4) { throw "con un archivo bloqueado esperaba 4, salió $($p.ExitCode)" }

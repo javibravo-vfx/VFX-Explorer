@@ -257,10 +257,11 @@ def main():
                 after_start(w)
             if w.cfg["update_auto"]:
                 QTimer.singleShot(15000, lambda: w.updater().check(manual=False))
-            if os.environ.get("VFX_UPDATE_TEST_EXIT") and "--update-confirm" in sys.argv:
-                QTimer.singleShot(1500, w.close)  # (pruebas del build: la versión nueva confirma y se cierra)
         except Exception:
-            pass
+            import traceback
+            traceback.print_exc()
+        if os.environ.get("VFX_UPDATE_TEST_EXIT") and "--update-confirm" in sys.argv:
+            QTimer.singleShot(1500, app.quit)     # (pruebas del build: la versión nueva confirma y se cierra)
     QTimer.singleShot(0, ready)
     sys.exit(app.exec())
 
