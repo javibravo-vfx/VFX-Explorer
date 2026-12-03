@@ -2,7 +2,7 @@ name: Build Windows
 
 on:
   push:
-    branches: [main, beta-0.61-fast]
+    branches: [main, beta-0.61-fast, feature/self-update]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -47,7 +47,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           # cada prueba corta el paso si falla (pwsh solo mira el código de salida del último comando)
-          foreach ($t in "test_core", "test_fast_storage", "test_media_process", "test_media_transport", "test_viewer_nas", "test_search_stress") {
+          foreach ($t in "test_core", "test_fast_storage", "test_media_process", "test_media_transport", "test_viewer_nas", "test_search_stress", "test_selfupdate") {
             python "tests/$t.py"
             if ($LASTEXITCODE -ne 0) { throw "$t falló ($LASTEXITCODE)" }
           }
@@ -230,6 +230,57 @@ jobs:
           python scripts/collect_licenses.py "dist\VFXExplorer" --ffmpeg-dir "$env:FFMPEG_ROOT" --ffmpeg-version "$env:FFMPEG_VERSION"
           if ($LASTEXITCODE -ne 0) { throw "faltan licencias" }
           Compress-Archive -Path "dist\VFXExplorer" -DestinationPath "VFXExplorer-win64.zip"
+
+      - name: Auto update (paquete real, reemplazo, datos, bloqueo y rollback)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          # 1) el ZIP que se publica pasa la validación del updater
+          python -c "import sys; sys.path.insert(0,'.'); from vfxexplorer import selfupdate as su; r=su.extract('VFXExplorer-win64.zip', r'$env:RUNNER_TEMP\zipcheck'); print('package ok:', len(r), 'files')"
+          if ($LASTEXITCODE -ne 0) { throw "el ZIP no pasa la validación del updater" }
+          # 2) una instalación «vieja» con datos de usuario
+          $root = Join-Path $env:RUNNER_TEMP "upd"
+          $app = Join-Path $root "VFXExplorer"
+          Copy-Item -Recurse "dist\VFXExplorer" $app
+          New-Item -ItemType Directory -Force "$app\VFXExplorer_data\thumbs" | Out-Null
+          '{"pipeline_root": "T:\\", "workspaces": [{"name": "WS"}]}' | Set-Content "$app\VFXExplorer_data\config.json"
+          "thumb cache" | Set-Content "$app\VFXExplorer_data\thumbs\cache.db"
+          "user file" | Set-Content "$app\my notes.txt"
+          "OLD BUILD" | Set-Content "$app\README.md"
+          New-Item -ItemType File "$app\_internal\obsolete_old.dll" | Out-Null
+          # 3) la versión «nueva» ya extraída en update\stage (como la deja la app)
+          $stage = "$app\VFXExplorer_data\update\stage\VFXExplorer"
+          Copy-Item -Recurse "dist\VFXExplorer" $stage
+          "NEW BUILD" | Set-Content "$stage\README.md"
+          # 4) el auxiliar espera a la «app» (un proceso que tarda 3 s), reemplaza y abre la versión nueva,
+          #    que confirma que arrancó y se cierra sola
+          $dummy = Start-Process pwsh -ArgumentList "-NoProfile -Command Start-Sleep 3" -PassThru
+          $env:VFX_UPDATE_TEST_EXIT = "1"
+          $p = Start-Process "$stage\VFXExplorer.exe" -ArgumentList "--apply-update --target `"$app`" --pid $($dummy.Id) --token ci1 --version 9.9.9" -Wait -PassThru
+          Get-Content "$app\VFXExplorer_data\update\update.log"
+          if ($p.ExitCode -ne 0) { throw "el auxiliar terminó con $($p.ExitCode)" }
+          if ((Get-Content "$app\README.md") -ne "NEW BUILD") { throw "no se reemplazó el paquete" }
+          if (Test-Path "$app\_internal\obsolete_old.dll") { throw "quedó un archivo viejo del paquete" }
+          if (-not (Select-String "$app\VFXExplorer_data\config.json" -Pattern "pipeline_root" -Quiet)) { throw "se perdió la config" }
+          if ((Get-Content "$app\VFXExplorer_data\thumbs\cache.db") -ne "thumb cache") { throw "se perdió la caché" }
+          if ((Get-Content "$app\my notes.txt") -ne "user file") { throw "se tocó un archivo ajeno" }
+          if (-not (Test-Path "$app\VFXExplorer_data\update\previous\VFXExplorer.exe")) { throw "no quedó el respaldo" }
+          $st = Get-Content "$app\VFXExplorer_data\update\state.json" | ConvertFrom-Json
+          if ($st.status -ne "ok") { throw "estado $($st.status)" }
+          Write-Host "update ok: replaced, data kept, new version confirmed its start"
+          # 5) con un archivo del paquete bloqueado: no se instala nada y queda la versión que había
+          Remove-Item -Recurse -Force "$app\VFXExplorer_data\update\stage"
+          Copy-Item -Recurse "dist\VFXExplorer" $stage
+          "NEWER BUILD" | Set-Content "$stage\README.md"
+          $lock = [System.IO.File]::Open("$app\licenses\THIRD-PARTY-NOTICES.md", "Open", "Read", "None")
+          try {
+            $p = Start-Process "$stage\VFXExplorer.exe" -ArgumentList "--apply-update --target `"$app`" --pid 0 --token ci2 --version 9.9.10 --no-relaunch --lock-wait 2" -Wait -PassThru
+          } finally { $lock.Close() }
+          Get-Content "$app\VFXExplorer_data\update\update.log" | Select-Object -Last 3
+          if ($p.ExitCode -ne 4) { throw "con un archivo bloqueado esperaba 4, salió $($p.ExitCode)" }
+          if ((Get-Content "$app\README.md") -ne "NEW BUILD") { throw "el rollback no dejó la versión anterior" }
+          if (-not (Test-Path "$app\VFXExplorer.exe")) { throw "falta el exe después del rollback" }
+          Write-Host "locked file: update refused, previous version intact"
 
       - uses: actions/upload-artifact@v4
         with:

@@ -971,6 +971,9 @@ class Config:
         "use_chromaticities": True,
         "threads": 4,
         "show_hidden": False,
+        "update_auto": False,           # Check for updates automatically (apagado por defecto)
+        "update_last_check": 0,         # último chequeo exitoso (como mucho uno por día)
+        "update_skip": "",              # «Later» en el aviso automático: esa versión no se vuelve a ofrecer sola
         "hide_extensions": True,        # Name sin la extensión (como Windows); F2 no la puede cambiar
         "sidecar_previews": True,
         "pipeline_use_stm": False,      # obsoleto (0.11): se importa una vez

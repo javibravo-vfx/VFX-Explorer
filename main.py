@@ -169,6 +169,9 @@ def selftest():
 
 
 def main():
+    if "--apply-update" in sys.argv:              # auxiliar del auto update: sin Qt ni el resto de la app
+        from vfxexplorer.selfupdate import run_helper
+        sys.exit(run_helper(sys.argv))
     if "--nas-stress" in sys.argv:
         from vfxexplorer.nas_stress import run
         sys.exit(run(sys.argv))
@@ -207,7 +210,14 @@ def main():
     from vfxexplorer.mainwindow import MainWindow
     _mark("import app modules")
     apply_dark(app)
-    args = [a for a in sys.argv[1:] if not a.startswith("-")]
+    args, skip = [], False
+    for a in sys.argv[1:]:                        # (los valores de --update-confirm / --pretend-version no son carpetas)
+        if skip:
+            skip = False
+        elif a in ("--update-confirm", "--pretend-version"):
+            skip = True
+        elif not a.startswith("-"):
+            args.append(a)
     timing = "--startup-timing" in sys.argv
     prof = None
     if timing:
@@ -240,6 +250,17 @@ def main():
                 app.aboutToQuit.connect(crashlog.stop_freeze_watch)
             except Exception:
                 pass
+        try:                                      # auto update: nada al abrir; como mucho un chequeo a los 15 s
+            from vfxexplorer.core import app_dir
+            if "--update-confirm" in sys.argv or os.path.isdir(os.path.join(app_dir(), "VFXExplorer_data", "update")):
+                from vfxexplorer.updater_ui import after_start
+                after_start(w)
+            if w.cfg["update_auto"]:
+                QTimer.singleShot(15000, lambda: w.updater().check(manual=False))
+            if os.environ.get("VFX_UPDATE_TEST_EXIT") and "--update-confirm" in sys.argv:
+                QTimer.singleShot(1500, w.close)  # (pruebas del build: la versión nueva confirma y se cierra)
+        except Exception:
+            pass
     QTimer.singleShot(0, ready)
     sys.exit(app.exec())
 
