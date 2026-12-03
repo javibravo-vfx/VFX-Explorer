@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.66.0
+
+- File Explorer folder trees: Rename… (right click or F2) renames the folder. A pane that was inside it follows it to the new name.
+- Windows-style tree: F2 on a Quick access entry or a Workspace Pin changes the name shown there (like Rename here…).
+- VFX Library Workspace Pins: the pin you click stays selected, so F2 renames it.
+
 ## 0.65.9
 
 - The folder trees on the left update when you create, delete or rename a folder (also from another program, once the folder is listed again). This applies to the File Explorer tree, the Windows-style tree, Mini tree, Bonsai and the VFX Library tree. It doesn't read the disk again.

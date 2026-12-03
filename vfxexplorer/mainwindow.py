@@ -522,6 +522,9 @@ class MainWindow(QMainWindow):
                                                  and self._tree_menu(t, pos))
         for t in (self.tree, self.minitree, self.wintree, self.winbonsai):
             self.hook_tree_keys(t, self.open_in_explorer)
+            sc = QShortcut(QKeySequence("F2"), t)
+            sc.setContext(Qt.WidgetShortcut)
+            sc.activated.connect(lambda t=t: self._tree_f2(t))
         self._drives_gen = 0
         QTimer.singleShot(0, self.reload_tree_drives)
         self.tree_stack = QStackedWidget()
@@ -4027,6 +4030,11 @@ class MainWindow(QMainWindow):
             hint.setFlags(Qt.NoItemFlags)
             hint.setForeground(QColor("#6b7178"))
             L.addItem(hint)
+        last = getattr(L, "last_path", None)       # rearmada al abrir un pin: el que clickeaste sigue elegido
+        for i in range(L.count()):
+            if last and L.item(i).data(Qt.UserRole) == last:
+                L.setCurrentItem(L.item(i))
+                break
         L.blockSignals(False)
 
     def add_libpins(self, paths):
@@ -4208,6 +4216,53 @@ class MainWindow(QMainWindow):
         for t in self.wintrees:
             t.set_quick(specs)
 
+    def _wintree_quick_rename(self, it):
+        """Acceso de arriba del árbol estilo Windows: cambia solo el nombre que se ve ahí (la carpeta no cambia)."""
+        T = WinNavTree
+        p = it.data(0, Qt.UserRole)
+        if not p or it.data(0, T.ROLE_SYS):
+            return
+        new, ok = QInputDialog.getText(self, "Rename here", "Name shown here (the folder keeps its name):",
+                                       text=it.text(0))
+        if ok:
+            new = new.strip()
+            real = it.data(0, T.ROLE_REAL) or os.path.basename(p.rstrip("\\/"))
+            self._set_quick_name(p, None if (not new or new == real) else new)
+
+    def _tree_f2(self, tree):
+        """F2 en un árbol de File Explorer: en un acceso de arriba, «Rename here»; en una carpeta, la renombra."""
+        it = tree.currentItem()
+        if it is None or not it.data(0, Qt.UserRole):
+            return
+        if tree in self.wintrees and it.data(0, WinNavTree.ROLE_QUICK):
+            self._wintree_quick_rename(it)
+            return
+        self._tree_rename_folder(tree, it)
+
+    def _tree_rename_folder(self, tree, it):
+        """Renombra de verdad la carpeta del árbol (no los discos ni This PC)."""
+        p = it.data(0, Qt.UserRole)
+        if not p or p.startswith("::") or it.parent() is tree.root or os.path.splitdrive(p)[1] in ("", "\\", "/"):
+            return
+        p = os.path.normpath(p)
+        parent, name = os.path.split(p)
+        new, ok = QInputDialog.getText(self, "Rename folder", f"New name for «{name}»:", text=name)
+        new = new.strip() if ok else ""
+        if not new or new == name:
+            return
+        e = Entry(kind="dir", dirpath=parent, name=name, path=p)
+        if not self.rename_inline(e, new):
+            return
+        newp = os.path.join(parent, new)
+        self.refresh_dirs({parent})
+        for t in (self.minitree, self.winbonsai):          # Bonsai / Mini tree: la visitada se va (la nueva aparece al entrar)
+            if t._items.get(t._key(p)) is not None:
+                t.remove(p)
+        for pane in self.panes:                            # un panel que estaba adentro sigue adentro, con el nombre nuevo
+            cur = pane.current_dir() or ""
+            if cur and (same_path(cur, p) or norm_key(cur).startswith(norm_key(p).rstrip("\\/") + os.sep)):
+                pane.navigate(newp + cur[len(p):])
+
     def _wintree_quick_menu(self, it, pos):
         """Modo Windows: el menú de los accesos de arriba (como en Quick access / Workspace Pins)."""
         T = WinNavTree
@@ -4228,15 +4283,7 @@ class MainWindow(QMainWindow):
             self._color_menu(m, [dir_target(p)])
         m.addSeparator()
         if not sysk:
-            def rename():
-                cur = it.text(0)
-                new, ok = QInputDialog.getText(self, "Rename here", "Name shown here (the folder keeps its name):",
-                                               text=cur)
-                if ok:
-                    new = new.strip()
-                    real = it.data(0, T.ROLE_REAL) or os.path.basename(p.rstrip("\\/"))
-                    self._set_quick_name(p, None if (not new or new == real) else new)
-            m.addAction("Rename here…", rename)
+            m.addAction("Rename here…\tF2", lambda: self._wintree_quick_rename(it))
             if (self.cfg["quick_names"] or {}).get(norm_key(p)):
                 m.addAction("Back to the folder's name", lambda: self._set_quick_name(p, None))
         if sysk:
@@ -4406,6 +4453,11 @@ class MainWindow(QMainWindow):
 
     def _quick_rename(self, w, it=None):
         it = it or w.currentItem()
+        if it is None and getattr(w, "last_path", None):    # el clic abrió el acceso y la lista se rearmó
+            for i in range(w.count()):
+                if w.item(i).data(Qt.UserRole) == w.last_path:
+                    it = w.item(i)
+                    break
         if it is None or not it.data(Qt.UserRole) or it.data(Qt.UserRole + 1) or not (it.flags() & Qt.ItemIsEditable):
             return
         self._quick_editing = (w, it)
@@ -4559,6 +4611,8 @@ class MainWindow(QMainWindow):
             m.addAction("View in VFX Library", lambda: self.open_library(p))
         else:
             m.addAction("Add to the VFX Library", lambda: self.open_library(p))
+        if it.parent() is not tree.root:
+            m.addAction("Rename…\tF2", lambda: self._tree_rename_folder(tree, it))
         self._color_menu(m, [dir_target(p)])
         m.addAction("Open in Windows Explorer", lambda: self.open_default(p))
         m.exec(tree.viewport().mapToGlobal(pos))

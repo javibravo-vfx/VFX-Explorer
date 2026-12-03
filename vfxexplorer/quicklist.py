@@ -176,6 +176,9 @@ class QuickList(RightDragMixin, QListWidget):
 
     def mousePressEvent(self, ev):
         self._rd_press(ev)
+        it = self.itemAt(ev.position().toPoint())
+        if it is not None and it.data(ROLE_PATH):
+            self.last_path = it.data(ROLE_PATH)     # F2 sigue sabiendo cuál era aunque la lista se rearme
         super().mousePressEvent(ev)
 
     def mouseMoveEvent(self, ev):
