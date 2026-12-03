@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.65.3
+
+- Status bar: a long path or message is shortened with «…» (full text in the tooltip) instead of overlapping the icon size slider and the view buttons.
+
 ## 0.65.2
 
 - VFX Library on the NAS: if reading a folder fails while the NAS wakes up, the viewer no longer retries the folder preview from the window. New test with a NAS that takes 3–30 s to answer and quick folder changes.

@@ -86,6 +86,42 @@ class ChevronButton(QToolButton):
         p.end()
 
 
+class ElideLabel(QLabel):
+    """Texto de la barra de estado que se recorta con «…» en vez de empujar (y pisar) a los botones de al lado."""
+
+    def __init__(self, mode=Qt.ElideMiddle):
+        super().__init__()
+        self._full = ""
+        self._mode = mode
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.setMinimumWidth(0)
+
+    def setText(self, text):
+        self._full = text or ""
+        self.setToolTip(self._full if len(self._full) > 30 else "")
+        self._elide()
+
+    def text(self):
+        return self._full
+
+    def sizeHint(self):
+        sh = super().sizeHint()
+        sh.setWidth(min(self.fontMetrics().horizontalAdvance(self._full) + 6, 220))
+        return sh
+
+    def minimumSizeHint(self):
+        sh = super().minimumSizeHint()
+        sh.setWidth(0)
+        return sh
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        self._elide()
+
+    def _elide(self):
+        QLabel.setText(self, self.fontMetrics().elidedText(self._full, self._mode, max(0, self.width() - 2)))
+
+
 class SubfolderSwitch(QWidget):
     """Interruptor de subcarpetas apagado · 1 nivel · toda la rama."""
     changed = Signal(int)
@@ -911,7 +947,7 @@ class MainWindow(QMainWindow):
 
         # --- barra de estado: cantidad | subcarpetas, filtro, ordenar, ver, ⋯ | selección, tamaño, vistas
         sb = self.statusBar()
-        self.status = QLabel()
+        self.status = ElideLabel(Qt.ElideRight)
         sb.addWidget(self.status, 1)
 
         def sbtn(glyph, tip, slot=None, checkable=False):
@@ -940,7 +976,7 @@ class MainWindow(QMainWindow):
         srl.setContentsMargins(10, 0, 4, 0)
         srl.setSpacing(2)
         sb.addPermanentWidget(self.sb_right)
-        self.status_right = QLabel()
+        self.status_right = ElideLabel()          # ruta larga: «T:/VFX-…/2_review», sin pisar el slider
         self.status_right.setMaximumWidth(260)
         srl.addWidget(self.status_right, 1)
         self.size_slider = QSlider(Qt.Horizontal)
@@ -1130,7 +1166,10 @@ class MainWindow(QMainWindow):
         self.cmd_left.setFixedWidth(lw - 1)
         rw = (s[2] + hw) if (self.info_area.isVisible() and s[2] > 0) else 0
         self.cmd_right.setFixedWidth(max(self.cmd_right.layout().sizeHint().width(), rw))
-        self.sb_right.setFixedWidth(max(self.sb_right.layout().sizeHint().width(), rw))
+        m = self.sb_right.layout().contentsMargins()          # mínimo: slider + 2 botones + un poco de ruta
+        base = m.left() + m.right() + self.size_slider.width() + self.sb_list.sizeHint().width() \
+            + self.sb_grid.sizeHint().width() + 8
+        self.sb_right.setFixedWidth(max(base + 140, rw))
         # buscador de ancho fijo (no baila) y, lado a lado, cada cabecera alineada con su panel
         self.gsearch_box.setFixedWidth(int(self.width() * 0.19))     # crece con la ventana
         A, B = self.paneA, self.paneB
