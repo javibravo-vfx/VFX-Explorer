@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.65.0
+
+- File extensions are hidden in Name, like Windows (the Type column shows the type). Renaming with F2 keeps the extension. Option in Settings › General; turned off, it works as before.
+- Right click on files or sequences › Change extension…, for one or several items (every frame of a sequence).
+- This PC: right click on a drive › Add to the VFX Library (or View in VFX Library).
+- This PC: right click on a drive › Use as the pipeline drive… moves the pipeline root to that drive and keeps the rest of the path.
+- The pipeline dropdowns read the NAS in the background: navigating while the NAS disks wake up no longer freezes the window.
+- If the window stops responding for more than 3 seconds, `VFXExplorer_data/freeze.log` records where, to find the cause.
+
 ## 0.64.1
 
 - Dual pane: Ctrl+T, Ctrl+W, F5, Alt+← / →, Ctrl+C / X / V, Del, F2 and the other pane shortcuts work again (with two panes open none of them fired). They act on the active pane, also with the focus in the tree.

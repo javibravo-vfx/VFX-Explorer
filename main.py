@@ -234,6 +234,12 @@ def main():
                 f.write("\n" + out.getvalue())
         if timing:
             QTimer.singleShot(300, w.close)
+        elif crashlog:                            # ventana trabada > 3 s: pila de todos los hilos en freeze.log
+            try:
+                crashlog.install_freeze_watch(data_dir(), VERSION)
+                app.aboutToQuit.connect(crashlog.stop_freeze_watch)
+            except Exception:
+                pass
     QTimer.singleShot(0, ready)
     sys.exit(app.exec())
 

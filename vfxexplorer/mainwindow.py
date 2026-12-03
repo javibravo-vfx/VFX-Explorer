@@ -2378,6 +2378,89 @@ class MainWindow(QMainWindow):
             return "#4cc2ff"
         return None
 
+    def change_extension(self, pane, ents):
+        """Cambia solo la extensión de uno o varios archivos (y de todos los frames de una secuencia)."""
+        def ext_of(e):
+            return (e.ext_real or "") if e.kind == "seq" else os.path.splitext(e.name)[1]
+        olds = {ext_of(e).lower() for e in ents}
+        cur = ext_of(ents[0]).lstrip(".") if len(olds) == 1 else ""
+        what = ents[0].name if len(ents) == 1 else f"{len(ents)} items"
+        new, ok = QInputDialog.getText(self, "Change extension", f"New extension for {what}:", text=cur)
+        if not ok:
+            return
+        new = new.strip().lstrip(".")
+        if not new or any(c in fileops.INVALID_CHARS or c in " ." for c in new):
+            QMessageBox.warning(self, APP_NAME, "Type an extension without dots or spaces, e.g.  jpg")
+            return
+        new = "." + new
+        pairs, moved = [], []
+        for e in ents:
+            old = ext_of(e)
+            if e.kind == "seq":
+                files = [os.path.join(e.dirpath, f) for f in e.files]
+                pp = [(f, f[:len(f) - len(old)] + new if old and f.lower().endswith(old.lower()) else f + new)
+                      for f in files]
+                first = pp[0][1]
+                nd = Entry(kind="seq", dirpath=e.dirpath, name="", path=first, ext=new.lower(), head=e.head, pad=e.pad)
+                nd.files = [os.path.basename(b) for _, b in pp]
+            else:
+                b = os.path.join(e.dirpath, (e.name[:len(e.name) - len(old)] if old else e.name) + new)
+                pp = [(e.path, b)]
+                nd = Entry(kind="file", dirpath=e.dirpath, name=os.path.basename(b), path=b, ext=new.lower())
+            pairs += pp
+            moved.append((e, nd))
+        try:
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            try:
+                fileops.apply_renames(pairs)
+            finally:
+                QApplication.restoreOverrideCursor()
+        except Exception as ex:
+            QMessageBox.warning(self, APP_NAME, f"Could not change the extension:\n{ex}")
+            return
+        for e, nd in moved:
+            try:
+                self.lib.path_moved(e.key(), nd.key(), nd.ref())
+            except Exception:
+                pass
+        self.colors.invalidate()
+        self.save_soon()
+        for p in self.all_panes:
+            if p.current_dir() and same_path(p.current_dir(), ents[0].dirpath) or p.model.virtual:
+                QTimer.singleShot(0, p.refresh)
+        self.status.setText(f"Extension changed to {new}: {len(ents)} item(s)")
+
+    # ---------------- disco del pipeline (This PC › botón derecho en un disco)
+    def _pipeline_drive(self):
+        root = (self.cfg["pipeline_root"] or "").strip()
+        return os.path.splitdrive(root)[0] if root else ""
+
+    def set_pipeline_drive(self, e):
+        """El pipeline pasa a este disco: cambia la unidad (o \\servidor\recurso) del root y conserva el resto."""
+        old = (self.cfg["pipeline_root"] or "").strip()
+        new_drive = os.path.splitdrive(e.path)[0] or e.path.rstrip("\\/")
+        old_drive, rest = os.path.splitdrive(old) if old else ("", "")
+        if not rest.strip("\\/"):
+            rest = "\\"
+        new = new_drive + rest
+        msg = (f"Pipeline root:\n\n{old or '(not set)'}   →   {new}\n\n"
+               "The pipeline dropdowns and the drive colors will use the new drive.")
+        if not os.path.isdir(new):
+            msg += f"\n\nNote: {new} doesn't exist on that drive (yet)."
+        if QMessageBox.question(self, "Use as the pipeline drive", msg) != QMessageBox.Yes:
+            return
+        self.cfg["pipeline_root"] = new
+        self.cfg.save()
+        self.pipeline.reload()
+        for pb in self.pipebars:
+            pb.reload()
+        self.reload_tree_drives()
+        for p in self.all_panes:
+            t = p.tab()
+            if t is not None and t["virtual"] and t["virtual"].get("kind") == "thispc":
+                p.refresh()
+        self.status.setText(f"Pipeline root: {new}")
+
     def rename_inline(self, e, text):
         """Renombrado en el lugar (F2). Para secuencias renombra todos los frames."""
         if e.kind == "drive":
@@ -4628,6 +4711,18 @@ class MainWindow(QMainWindow):
             m.addAction("Copy path", lambda: QApplication.clipboard().setText(getattr(e, "unc", "") or e.path))
             m.addSeparator()
             if len(ents) == 1:
+                if self.libpane.allowed(e.path):
+                    m.addAction("View in VFX Library", lambda: self.open_library(e.path))
+                else:
+                    m.addAction("Add to the VFX Library", lambda: self.open_library(e.path))
+                cur_drive = self._pipeline_drive()
+                if cur_drive and norm_key(cur_drive) == norm_key(os.path.splitdrive(e.path)[0] or e.path):
+                    a = m.addAction("✓  This is the pipeline drive")
+                    a.setEnabled(False)
+                else:
+                    m.addAction("Use as the pipeline drive…", lambda: self.set_pipeline_drive(e))
+                m.addSeparator()
+            if len(ents) == 1:
                 m.addAction("Rename here\tF2", lambda: pane.view().edit(pane.view().currentIndex()))
                 self._drive_icon_menu(m, e.path, getattr(e, "drive_kind", "local"))
                 if norm_key(e.path) in (self.cfg["drive_names"] or {}):
@@ -4687,6 +4782,9 @@ class MainWindow(QMainWindow):
                 m.addAction("Rename\tF2", lambda: self.start_inline_rename(pane, view))
                 if e.kind == "seq":
                     m.addAction("Renumber sequence…", lambda: self.op_rename(pane))
+            exts = [x for x in ents if x.kind in ("file", "seq")]
+            if exts:
+                m.addAction("Change extension…", lambda: self.change_extension(pane, exts))
             m.addAction("Delete\tDel", lambda: self.op_trash(pane))
             m.addAction("Delete permanently\tShift+Del", lambda: self.op_trash(pane, permanent=True))
             m.addSeparator()
@@ -4751,8 +4849,12 @@ class MainWindow(QMainWindow):
             for i in range(tw.count()):
                 if tw.tabText(i) == page:
                     tw.setCurrentIndex(i)
+        hide_ext = self.cfg["hide_extensions"]
         if d.exec():
             ch = d.apply()
+            if self.cfg["hide_extensions"] != hide_ext:      # Name con o sin extensión: redibujar
+                for p in self.all_panes:
+                    p.refresh()
             self.thumbs.reload_settings()
             if ch["thumbs"]:
                 self.thumbs.forget()

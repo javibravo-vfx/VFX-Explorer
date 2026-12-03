@@ -949,6 +949,7 @@ class Config:
         "use_chromaticities": True,
         "threads": 4,
         "show_hidden": False,
+        "hide_extensions": True,        # Name sin la extensión (como Windows); F2 no la puede cambiar
         "sidecar_previews": True,
         "pipeline_use_stm": False,      # obsoleto (0.11): se importa una vez
         "pipeline_root": "T:",

@@ -4,12 +4,31 @@ Se puede mostrar arriba (horizontal) o en el panel izquierdo (vertical)."""
 
 import os
 import re
+import threading
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QObject, Signal
 from PySide6.QtWidgets import (QWidget, QHBoxLayout, QGridLayout, QLabel, QComboBox, QToolButton, QMenu,
                                QSizePolicy)
 
 from .core import norm_key
+
+class _Bridge(QObject):
+    done = Signal(object, object)          # (callback, resultado): se entrega en el hilo de la interfaz
+
+
+def _run_async(bar, fn, cb):
+    """fn() en otro hilo (el NAS despertando no traba la ventana); cb(resultado) en el hilo de la interfaz."""
+    def work():
+        try:
+            r = fn()
+        except Exception:
+            r = None
+        try:
+            bar._bridge.done.emit(cb, r)
+        except RuntimeError:                   # la barra ya no existe
+            pass
+    threading.Thread(target=work, name="pipebar", daemon=True).start()
+
 
 LEVELS = (("proj", "Project"), ("seq", "Sequence"), ("shot", "Shot"), ("dept", "Dept"), ("task", "Task"))
 
@@ -21,6 +40,9 @@ class PipelineBar(QWidget):
         self.pipe = app.pipeline
         self.vertical = vertical
         self.cbs = {}
+        self._gen = 0                          # cada lectura nueva invalida las que siguen en vuelo
+        self._bridge = _Bridge(self)
+        self._bridge.done.connect(lambda cb, r: cb(r))
         for key, ph in LEVELS:
             cb = QComboBox()
             cb.setPlaceholderText(ph)
@@ -131,17 +153,34 @@ class PipelineBar(QWidget):
         cb.blockSignals(False)
 
     def reload(self):
-        ok = self.pipe.available()
-        for cb in self.cbs.values():
-            cb.setEnabled(ok)
-        self.folder.setEnabled(ok)
-        self.add_b.setEnabled(ok)
-        if not ok:
-            self.setToolTip(f"Pipeline root not found: {self.pipe.base()} (see Settings › Pipeline)")
-            return
-        self.setToolTip(f"Root: {self.pipe.base()}  ·  config: {self.pipe.source}")
-        self._fill("proj", self.pipe.projects(), self._v("proj"))
-        self.relabel()
+        """Lista de proyectos, leída en otro hilo (el root del pipeline suele estar en el NAS)."""
+        self._gen += 1
+        g = self._gen
+        pipe = self.pipe
+
+        def work():
+            if not pipe.available():
+                return None
+            return pipe.projects()
+
+        def done(projects):
+            if g != self._gen:
+                return
+            ok = projects is not None
+            for cb in self.cbs.values():
+                cb.setEnabled(ok)
+            self.folder.setEnabled(ok)
+            self.add_b.setEnabled(ok)
+            if not ok:
+                self.setToolTip(f"Pipeline root not found: {pipe.base()} (see Settings › Pipeline)")
+                return
+            self.setToolTip(f"Root: {pipe.base()}  ·  config: {pipe.source}")
+            self._fill("proj", projects, self._v("proj"))
+            self.relabel()
+            if self._pending_sync:
+                self.sync(self._pending_sync)
+        self._pending_sync = getattr(self, "_pending_sync", "")
+        _run_async(self, work, done)
 
     def relabel(self):
         """Mayúsculas / prefijos cambiados en Settings: reescribe lo que muestran Dept y Task."""
@@ -169,34 +208,48 @@ class PipelineBar(QWidget):
 
     # ---------------- elegir un nivel = navegar ahí
     def _pick(self, level, new_tab=False):
+        """Elegir un nivel = navegar ahí. Los listados se leen en otro hilo."""
         p, s, sh, d, t = self._vals()
         pipe = self.pipe
-        if level == "proj":
-            self._fill("seq", pipe.sequences(p))
-            for k in ("shot", "dept", "task"):
-                self._fill(k, [])
-            target = pipe.project_dir(p)
-        elif level == "seq":
-            self._fill("shot", pipe.shots(p, s))
-            self._fill("dept", [])
-            self._fill("task", [])
-            target = pipe.seq_dir(p, s)
-        elif level == "shot":
-            self._fill("dept", pipe.depts(p, s, sh))
-            self._fill("task", [])
-            target = self._same_place(p, s, sh) or pipe.shot_dir(p, s, sh)
-        elif level == "dept":
-            self._fill("task", pipe.tasks(p, s, sh, d))
-            self._task_label(p, s, sh, d)
-            target = pipe.dept_dir(p, s, sh, d)
-        else:
-            target = pipe.task_dir(p, s, sh, t, d)
-        if target and os.path.isdir(target):
-            self.app.open_in_explorer(target, new_tab=new_tab)
+        self._gen += 1
+        g = self._gen
+        cur = self.app.explorer_active.current_dir() or ""
 
-    def _same_place(self, p, s, sh):
+        def work():
+            out = {}
+            if level == "proj":
+                out["seq"] = pipe.sequences(p)
+                target = pipe.project_dir(p)
+            elif level == "seq":
+                out["shot"] = pipe.shots(p, s)
+                target = pipe.seq_dir(p, s)
+            elif level == "shot":
+                out["dept"] = pipe.depts(p, s, sh)
+                target = self._same_place(p, s, sh, cur) or pipe.shot_dir(p, s, sh)
+            elif level == "dept":
+                out["task"] = pipe.tasks(p, s, sh, d)
+                out["kind"] = pipe.dept_kind(p, s, sh, d) if d else "task"
+                target = pipe.dept_dir(p, s, sh, d)
+            else:
+                target = pipe.task_dir(p, s, sh, t, d)
+            out["target"] = target if target and os.path.isdir(target) else ""
+            return out
+
+        def done(out):
+            if out is None or g != self._gen:
+                return
+            below = [k for k, _ in LEVELS][[k for k, _ in LEVELS].index(level) + 1:]
+            for k in below:
+                self._fill(k, out.get(k, []))
+            if level == "dept":
+                self._task_label(p, s, sh, d, out.get("kind"))
+            if out["target"]:
+                self.app.open_in_explorer(out["target"], new_tab=new_tab)
+        _run_async(self, work, done)
+
+    def _same_place(self, p, s, sh, cur=None):
         """Al cambiar de shot, entrar al mismo lugar (depto, task, stage, _input…) si existe en el shot nuevo."""
-        cur = self.app.explorer_active.current_dir()
+        cur = cur if cur is not None else self.app.explorer_active.current_dir()
         info = self.pipe.parse(cur) if cur else None
         if not info or not info["shot"] or info["shot"] == sh:
             return ""
@@ -216,8 +269,8 @@ class PipelineBar(QWidget):
             parts.pop()
         return ""
 
-    def _task_label(self, p, s, sh, d):
-        kind = self.pipe.dept_kind(p, s, sh, d) if d else "task"
+    def _task_label(self, p, s, sh, d, kind=None):
+        kind = kind or "task"
         cb = self.cbs["task"]
         cb.setPlaceholderText({"task": "Task", "stage": "Stage", "folder": "Shot"}[kind])
         cb.setToolTip({"task": "Tasks of the department",
@@ -226,33 +279,55 @@ class PipelineBar(QWidget):
         return kind
 
     def sync(self, path):
-        """Pone los combos según la carpeta actual (sin navegar)."""
-        if not path or not self.pipe.available():
+        """Pone los combos según la carpeta actual (sin navegar). Se lee en otro hilo."""
+        if not path:
             return
-        info = self.pipe.parse(path)
-        if not info or not norm_key(path).startswith(norm_key(self.pipe.project_dir(info["project"]))):
-            self.clear()
-            return
+        self._pending_sync = path
+        self._gen += 1
+        g = self._gen
         pipe = self.pipe
-        p = info["project"]
-        if self.cbs["proj"].findData(p) < 0:
-            self._fill("proj", pipe.projects(), p)
-        else:
-            cb = self.cbs["proj"]
-            cb.blockSignals(True)
-            cb.setCurrentText(p)
-            cb.blockSignals(False)
-        self._fill("seq", pipe.sequences(p), info["seq"])
-        s = self._v("seq")
-        self._fill("shot", pipe.shots(p, s) if s else [], info["shot"])
-        sh = self._v("shot")
-        self._fill("dept", pipe.depts(p, s, sh) if sh else [], info["dept"])
-        d = self._v("dept")
-        self._fill("task", pipe.tasks(p, s, sh, d) if d else [], info["task"])
-        self._task_label(p, s, sh, d)
+
+        def pick(items, want):
+            return want if want and want in items else ""
+
+        def work():
+            if not pipe.available():
+                return None
+            info = pipe.parse(path)
+            if not info or not norm_key(path).startswith(norm_key(pipe.project_dir(info["project"]))):
+                return {"clear": True}
+            p = info["project"]
+            out = {"info": info, "proj": pipe.projects(), "seq": pipe.sequences(p)}
+            s = pick(out["seq"], info["seq"])
+            out["shot"] = pipe.shots(p, s) if s else []
+            sh = pick(out["shot"], info["shot"])
+            out["dept"] = pipe.depts(p, s, sh) if sh else []
+            d = pick(out["dept"], info["dept"])
+            out["task"] = pipe.tasks(p, s, sh, d) if d else []
+            out["kind"] = pipe.dept_kind(p, s, sh, d) if d else "task"
+            out["psd"] = (p, s, sh, d)
+            return out
+
+        def done(out):
+            if out is None or g != self._gen:
+                return
+            self._pending_sync = ""
+            if out.get("clear"):
+                self.clear()
+                return
+            info = out["info"]
+            self._fill("proj", out["proj"], info["project"])
+            self._fill("seq", out["seq"], info["seq"])
+            self._fill("shot", out["shot"], info["shot"])
+            self._fill("dept", out["dept"], info["dept"])
+            self._fill("task", out["task"], info["task"])
+            self._task_label(*out["psd"], out["kind"])
+        _run_async(self, work, done)
 
     def clear(self):
         """Carpeta fuera del pipeline: combos vacíos (la lista de proyectos queda para elegir)."""
+        self._gen += 1                         # una lectura que siga en vuelo ya no pisa esto
+        self._pending_sync = ""
         cb = self.cbs["proj"]
         cb.blockSignals(True)
         cb.setCurrentIndex(-1)

@@ -1052,7 +1052,7 @@ class GridDelegate(QStyledItemDelegate):
         editor.setGeometry(self.name_rect(option.rect))
 
     def setEditorData(self, editor, index):
-        set_name_editor_data(editor, index.data(ROLE_ENTRY))
+        set_name_editor_data(editor, index.data(ROLE_ENTRY), index.data(Qt.EditRole))
 
     def setModelData(self, editor, model, index):
         model.setData(index, editor.text(), Qt.EditRole)
@@ -1064,8 +1064,9 @@ def make_name_editor(parent):
     return ed
 
 
-def set_name_editor_data(editor, e):
-    """Pone el nombre y selecciona solo la parte "base" (sin frame ni extensión)."""
+def set_name_editor_data(editor, e, text=None):
+    """Pone el nombre y selecciona solo la parte "base" (sin frame ni extensión).
+    text: lo que da el modelo para editar (sin la extensión si están ocultas: no se puede cambiar ahí)."""
     if e is None:
         return
     if e.kind == "drive":                         # el nombre (sin la letra, que no se cambia)
@@ -1076,12 +1077,13 @@ def set_name_editor_data(editor, e):
                           "Empty: back to the drive's name")
         QTimer.singleShot(0, editor.selectAll)
         return
-    editor.setText(e.name)
+    text = e.name if text is None else text
+    editor.setText(text)
     if e.kind == "seq":
         base, _ = split_head(e.head)
         n = len(base)
     elif e.kind == "file":
-        n = len(os.path.splitext(e.name)[0])
+        n = len(os.path.splitext(e.name)[0]) if text == e.name else len(text)
     else:
         n = len(e.name)
     QTimer.singleShot(0, lambda: editor.setSelection(0, n))
@@ -1132,7 +1134,7 @@ class ListNameDelegate(QStyledItemDelegate):
         return make_name_editor(parent)
 
     def setEditorData(self, editor, index):
-        set_name_editor_data(editor, index.data(ROLE_ENTRY))
+        set_name_editor_data(editor, index.data(ROLE_ENTRY), index.data(Qt.EditRole))
 
     def setModelData(self, editor, model, index):
         model.setData(index, editor.text(), Qt.EditRole)
@@ -1848,6 +1850,10 @@ class SettingsDialog(QDialog):
         self.hidden = QCheckBox("Show hidden files and folders")
         self.hidden.setChecked(bool(cfg["show_hidden"]))
         lay.addRow("", self.hidden)
+        self.hideext = QCheckBox("Hide file extensions in Name (the Type column shows them; renaming keeps the extension)")
+        self.hideext.setToolTip("To change an extension: right click › Change extension…")
+        self.hideext.setChecked(cfg["hide_extensions"] is not False)
+        lay.addRow("", self.hideext)
         self.fsizes = QCheckBox("Calculate folder sizes (in the background)")
         self.fsizes.setChecked(bool(cfg["folder_sizes"]))
         lay.addRow("", self.fsizes)
@@ -2133,6 +2139,7 @@ class SettingsDialog(QDialog):
         cfg["history_max"] = self.histmax.value()
         hidden_changed = cfg["show_hidden"] != self.hidden.isChecked()
         cfg["show_hidden"] = self.hidden.isChecked()
+        cfg["hide_extensions"] = self.hideext.isChecked()
         cfg["pipeline_root"] = self.p_root.text().strip()
         cfg["pipeline_prefix"] = self.p_prefix.text().strip()
         cfg["pipeline_seq_exclude"] = self.p_excl.text().strip()

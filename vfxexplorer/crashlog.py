@@ -97,3 +97,69 @@ def install_qt():
             except Exception:
                 pass
     qInstallMessageHandler(handler)
+
+
+# ----------------------------------------------------------------------------
+# Ventana trabada: VFXExplorer_data/freeze.log
+# ----------------------------------------------------------------------------
+_freeze_f = None
+_freeze_timer = None
+FREEZE_SECONDS = 3.0
+
+
+def install_freeze_watch(data_dir, version):
+    """Si la interfaz no responde FREEZE_SECONDS, anota la pila de todos los hilos en freeze.log.
+
+    Usa faulthandler.dump_traceback_later: lo escribe un hilo de C que no necesita el GIL, así que funciona
+    aunque la traba sea una librería nativa que se queda con el GIL (OpenImageIO esperando al NAS).
+    El reloj se rearma desde el hilo de la interfaz cada 250 ms; mientras responde, nunca llega a escribir."""
+    global _freeze_f, _freeze_timer
+    import faulthandler
+    from PySide6.QtCore import QTimer
+    path = os.path.join(data_dir, "freeze.log")
+    try:
+        if os.path.getsize(path) > MAX_BYTES:
+            with open(path, "rb") as f:
+                f.seek(-MAX_BYTES // 2, 2)
+                tail = f.read()
+            with open(path, "wb") as f:
+                f.write(tail)
+    except OSError:
+        pass
+    try:
+        _freeze_f = open(path, "a", encoding="utf-8", buffering=1)
+    except OSError:
+        return
+    last = [time.monotonic()]
+
+    def tick():
+        now = time.monotonic()
+        gap = now - last[0]
+        last[0] = now
+        if gap > FREEZE_SECONDS:                  # se recuperó: anotar cuándo y cuánto (la pila quedó arriba)
+            try:
+                _freeze_f.write(f"--- {_stamp()} · VFX Explorer {version} · the window did not respond for "
+                                f"{gap:.1f} s (stacks above, taken at {FREEZE_SECONDS:.0f} s) ---\n\n")
+                _freeze_f.flush()
+            except Exception:
+                pass
+        try:
+            faulthandler.dump_traceback_later(FREEZE_SECONDS, repeat=False, file=_freeze_f, exit=False)
+        except Exception:
+            pass
+
+    _freeze_timer = QTimer()
+    _freeze_timer.setInterval(250)
+    _freeze_timer.timeout.connect(tick)
+    _freeze_timer.start()
+    tick()
+
+
+def stop_freeze_watch():
+    try:
+        import faulthandler
+        faulthandler.cancel_dump_traceback_later()
+    except Exception:
+        pass
+    if _freeze_timer is not None:
+        _freeze_timer.stop()

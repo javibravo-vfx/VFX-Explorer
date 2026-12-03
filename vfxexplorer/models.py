@@ -123,12 +123,27 @@ class EntryModel(QAbstractTableModel):
             self.key_rows.setdefault(e.thumb_source(), []).append(i)
             self.path_rows.setdefault(e.path, []).append(i)
 
+    def hidden_ext(self, e):
+        """La extensión que no se muestra en Name (Settings › General), o «»."""
+        if e.kind not in ("file", "seq") or self.app.cfg["hide_extensions"] is False:
+            return ""
+        if e.kind == "seq":
+            ext = e.ext_real or ""
+            return ext if ext and e.name.lower().endswith(ext.lower()) else ""
+        stem, ext = os.path.splitext(e.name)
+        return ext if stem and stem.strip(".") else ""          # «.gitignore» no tiene extensión
+
+    def edit_name(self, e):
+        ext = self.hidden_ext(e)
+        return e.name[:-len(ext)] if ext else e.name
+
     def display_name(self, e):
         """Nombre que se ve (en la VFX Library, prolijo si está la opción; F2 y la barra muestran el real)."""
+        ext = self.hidden_ext(e)
         if getattr(self, "lib_mode", False) and self.app.cfg["lib_pretty_names"] and e.kind in ("dir", "file", "seq"):
             from .core import pretty_name
-            return pretty_name(e.name, keep_ext=e.kind != "dir")
-        return e.name
+            return pretty_name(e.name[:-len(ext)] if ext else e.name, keep_ext=e.kind != "dir" and not ext)
+        return e.name[:-len(ext)] if ext else e.name
 
     def meta_ready(self, path):
         for r in getattr(self, "path_rows", {}).get(path, []):
@@ -181,7 +196,10 @@ class EntryModel(QAbstractTableModel):
         value = (value or "").strip()
         if e.kind == "drive":                     # nombre propio del disco (vacío: vuelve al real)
             return bool(self.app.rename_drive(e, value))
-        if not value or value == e.name:
+        if not value:
+            return False
+        value += self.hidden_ext(e)               # la extensión oculta no se cambia acá (Change extension…)
+        if value == e.name:
             return False
         return bool(self.app.rename_inline(e, value))
 
@@ -235,7 +253,7 @@ class EntryModel(QAbstractTableModel):
                 return f
             return None
         if role == Qt.EditRole and col == C_NAME:
-            return e.name
+            return self.edit_name(e)
         if role == Qt.DisplayRole:
             if col == C_NAME:
                 return self.display_name(e)
