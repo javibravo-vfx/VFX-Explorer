@@ -244,7 +244,7 @@ jobs:
           $app = Join-Path $root "VFXExplorer"
           Copy-Item -Recurse "dist\VFXExplorer" $app
           New-Item -ItemType Directory -Force "$app\VFXExplorer_data\thumbs" | Out-Null
-          '{"pipeline_root": "T:\\", "workspaces": [{"name": "WS"}]}' | Set-Content "$app\VFXExplorer_data\config.json"
+          '{"pipeline_root": "T:\\", "hide_extensions": false}' | Set-Content "$app\VFXExplorer_data\config.json"
           "thumb cache" | Set-Content "$app\VFXExplorer_data\thumbs\cache.db"
           "user file" | Set-Content "$app\my notes.txt"
           "OLD BUILD" | Set-Content "$app\README.md"
@@ -278,6 +278,7 @@ jobs:
           if (-not (Test-Path "$app\VFXExplorer_data\update\previous\VFXExplorer.exe")) { throw "no quedó el respaldo" }
           $st = Get-Content "$app\VFXExplorer_data\update\state.json" | ConvertFrom-Json
           if ($st.status -ne "ok") { throw "estado $($st.status)" }
+          if (-not (Select-String "$app\VFXExplorer_data\update\update.log" -Pattern "new version running" -Quiet)) { throw "la versión nueva no confirmó" }
           Write-Host "update ok: replaced, data kept, new version confirmed its start"
           # 5) con un archivo del paquete bloqueado: no se instala nada y queda la versión que había
           Remove-Item -Recurse -Force "$app\VFXExplorer_data\update\stage"
@@ -293,6 +294,20 @@ jobs:
           if ((Get-Content "$app\README.md") -ne "NEW BUILD") { throw "el rollback no dejó la versión anterior" }
           if (-not (Test-Path "$app\VFXExplorer.exe")) { throw "falta el exe después del rollback" }
           Write-Host "locked file: update refused, previous version intact"
+          # 6) la versión nueva no arranca: el auxiliar vuelve a poner la anterior
+          $env:VFX_UPDATE_TEST_FAIL = "1"
+          $p = Start-Process "$stage\VFXExplorer.exe" -ArgumentList "--apply-update --target `"$app`" --pid 0 --token ci3 --version 9.9.11 --confirm-wait 90" -PassThru
+          $done = $p.WaitForExit(240000)
+          $env:VFX_UPDATE_TEST_FAIL = ""
+          Get-Content "$app\VFXExplorer_data\update\update.log" | Select-Object -Last 6
+          Get-Process VFXExplorer -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$app*" } | ForEach-Object { if (-not $_.WaitForExit(20000)) { $_.Kill() } }
+          if (-not $done) { $p.Kill(); throw "el auxiliar no terminó" }
+          if ($p.ExitCode -ne 5) { throw "esperaba rollback (5), salió $($p.ExitCode)" }
+          if ((Get-Content "$app\README.md") -ne "NEW BUILD") { throw "no volvió la versión anterior" }
+          $st = Get-Content "$app\VFXExplorer_data\update\state.json" | ConvertFrom-Json
+          if ($st.status -ne "rolled_back") { throw "estado $($st.status)" }
+          if ((Get-Content "$app\VFXExplorer_data\thumbs\cache.db") -ne "thumb cache") { throw "se perdió la caché en el rollback" }
+          Write-Host "new version failed to start: previous version restored, data kept"
 
       - uses: actions/upload-artifact@v4
         with:

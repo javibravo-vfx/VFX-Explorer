@@ -224,7 +224,23 @@ def main():
         import cProfile
         prof = cProfile.Profile()
         prof.enable()
-    w = MainWindow(args[0] if args else None)
+    try:
+        if os.environ.get("VFX_UPDATE_TEST_FAIL") and "--update-confirm" in sys.argv:
+            raise RuntimeError("test: the new version fails to start")
+        w = MainWindow(args[0] if args else None)
+    except Exception:
+        if "--update-confirm" in sys.argv:        # recién actualizada y no arranca: avisar al auxiliar y salir ya
+            try:
+                from vfxexplorer.core import app_dir
+                from vfxexplorer.selfupdate import update_dir
+                tok = sys.argv[sys.argv.index("--update-confirm") + 1]
+                with open(os.path.join(update_dir(app_dir()), f"failed_{tok}"), "w") as f:
+                    import traceback
+                    f.write(traceback.format_exc())
+            except Exception:
+                pass
+            os._exit(3)
+        raise
     if prof:
         prof.disable()
     _mark("build window")

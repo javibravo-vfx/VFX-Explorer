@@ -469,7 +469,9 @@ def run_helper(argv):
         _state(upd, status="ok", version=version, token=token)
         return 0
     confirm = os.path.join(upd, f"confirm_{token}")
+    failed = os.path.join(upd, f"failed_{token}")
     _rm(confirm)
+    _rm(failed)
     _state(upd, status="installed", version=version, token=token)
     try:
         p = _launch(os.path.join(target, EXE), ["--update-confirm", token])
@@ -482,13 +484,27 @@ def run_helper(argv):
         if os.path.exists(confirm):
             ok = True
             break
-        if p.poll() is not None:                 # se cerró sin confirmar: DLL faltante, crash…
+        if os.path.exists(failed) or p.poll() is not None:     # error al abrir, DLL faltante, crash…
             break
         time.sleep(0.25)
-    if ok or (p is not None and p.poll() is None):
+    if ok:
         _state(upd, status="ok", version=version, token=token)
-        _log(upd, "new version running" + ("" if ok else " (no confirmation yet; kept)"))
+        _log(upd, "new version running")
         return 0
+    if p is not None and p.poll() is None:
+        # no confirmó a tiempo (p. ej. un aviso de error de Windows que espera un clic): es la versión recién
+        # abierta por el auxiliar, que todavía no llegó a mostrar la ventana; se cierra y se vuelve atrás
+        _log(upd, f"the new version didn't confirm its start in {confirm_wait:.0f} s")
+        try:
+            p.terminate()
+            p.wait(15)
+        except Exception:
+            pass
+    try:
+        with open(failed, encoding="utf-8") as f:
+            _log(upd, "new version error:\n" + f.read().strip()[-1500:])
+    except OSError:
+        pass
     _log(upd, "the new version didn't start: restoring the previous one")
     try:
         rollback(target, backup)
