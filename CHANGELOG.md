@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.65.2
+
+- VFX Library on the NAS: if reading a folder fails while the NAS wakes up, the viewer no longer retries the folder preview from the window. New test with a NAS that takes 3–30 s to answer and quick folder changes.
+
 ## 0.65.1
 
 - VFX Library on the NAS: picking a folder or a 3D file no longer freezes the window while the NAS wakes up. The preview image of the folder is looked up in the background.
