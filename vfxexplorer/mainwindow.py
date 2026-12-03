@@ -2258,6 +2258,16 @@ class MainWindow(QMainWindow):
             self._pin_ws_action(m, [pane.current_dir()])
         m.addSeparator()
         m.addAction(self.icons.glyph("gear", 16), "Options…", self.open_settings)
+        m.addSeparator()
+        self.updater().fill_menu(m)
+
+    def updater(self):
+        """Check for updates (se crea recién cuando se usa: no suma nada al arranque)."""
+        u = getattr(self, "_updater", None)
+        if u is None:
+            from .updater_ui import Updater
+            u = self._updater = Updater(self)
+        return u
 
     # ------------------------------------------------------------------ modos: Explorador / VFX Library
     def mode(self):

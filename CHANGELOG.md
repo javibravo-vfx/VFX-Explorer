@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.66.3-update-beta
+
+- Auto update (test branch `feature/self-update`): "Check for updates…" and "Check for updates automatically" (off by default) in the ••• menu.
+- The window shows the installed and available versions, the download size and the release notes, with Update & Restart / Later.
+- The automatic check runs 15 s after opening, at most once a day, in its own thread. With no internet nothing happens.
+- The ZIP is downloaded to `VFXExplorer_data\update`. Its size and SHA-256 are checked, and every entry is validated (no path traversal, links or unexpected files) before anything is touched.
+- VFX Explorer closes and the new version replaces only the package (`VFXExplorer.exe`, `_internal`, `bin`, `licenses`, `README.md`). `VFXExplorer_data` and any other file in the folder stay as they are.
+- The previous version is kept in `VFXExplorer_data\update\previous`. If a file is locked, the copy fails or the new version doesn't start, the previous version is put back.
+- To test the whole flow with today's release: start it with `--pretend-version 0.66.1`.
+
 ## 0.66.2
 
 - Quick access and Workspace Pins (File Explorer and VFX Library): only the entry of the current folder stays selected, in both directions.
