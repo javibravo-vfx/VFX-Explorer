@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.67.2-startup-beta2
+
+- Startup: pick the UI font by asking only for the 5 candidate families instead of loading the whole system font list (QFontDatabase.families() was ~0.4 s on a machine with many fonts). Same font as before; CI checks it against the full list.
+
 ## 0.67.2-startup-beta
 
 - Experimental startup branch based on 0.67.1. Load PDFium on first PDF, skip unchanged workspace config writes, and profile Qt stack construction.

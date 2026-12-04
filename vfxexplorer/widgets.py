@@ -2224,16 +2224,26 @@ class SettingsDialog(QDialog):
 WIN11_FONT = "Segoe UI Variable Text"
 
 
+UI_FONTS = (WIN11_FONT, "Segoe UI Variable", "Segoe UI", "Inter", "Noto Sans")
+
+
+def pick_ui_font(candidates=UI_FONTS):
+    """La primera fuente instalada de la lista. Pregunta solo por esas familias: QFontDatabase.families()
+    carga todas las fuentes del sistema (lento en máquinas con muchas fuentes, típico en VFX/motion)."""
+    from PySide6.QtGui import QFont, QFontInfo
+    for fam in candidates:
+        if QFontInfo(QFont(fam, 9)).family().casefold() == fam.casefold():
+            return fam
+    return None
+
+
 def apply_dark(app):
     """Tema oscuro estilo Windows 11 (Explorador)."""
     app.setStyle("Fusion")
-    from PySide6.QtGui import QFont, QFontDatabase
-    fams = set(QFontDatabase.families())
-    for fam in (WIN11_FONT, "Segoe UI Variable", "Segoe UI", "Inter", "Noto Sans"):
-        if fam in fams:
-            f = QFont(fam, 9)
-            app.setFont(f)
-            break
+    from PySide6.QtGui import QFont
+    fam = pick_ui_font()
+    if fam:
+        app.setFont(QFont(fam, 9))
     p = QPalette()
     c = {
         QPalette.Window: "#202020", QPalette.WindowText: "#f3f3f3", QPalette.Base: "#191919",

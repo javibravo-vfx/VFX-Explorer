@@ -96,6 +96,16 @@ class StartupTests(unittest.TestCase):
             create.return_value.hide_box.assert_called_once_with(keep_timer=False)
         window.close()
 
+    def test_ui_font_pick_matches_full_font_list(self):
+        from PySide6.QtGui import QFontDatabase
+        from PySide6.QtWidgets import QApplication
+        from vfxexplorer import widgets
+        QApplication.instance() or QApplication([])
+        fams = set(QFontDatabase.families())
+        expected = next((f for f in widgets.UI_FONTS if f in fams), None)
+        self.assertEqual(widgets.pick_ui_font(), expected)
+        self.assertIsNone(widgets.pick_ui_font(("VFX Explorer no such font 123",)))
+
 
 if __name__ == "__main__":
     unittest.main()
