@@ -2237,13 +2237,17 @@ def pick_ui_font(candidates=UI_FONTS):
     return None
 
 
-def apply_dark(app):
-    """Tema oscuro estilo Windows 11 (Explorador)."""
+def apply_dark(app, mark=None):
+    """Tema oscuro estilo Windows 11 (Explorador). mark(etapa): opcional, para startup.log."""
+    mark = mark or (lambda name: None)
     app.setStyle("Fusion")
+    mark("theme: Fusion style")
     from PySide6.QtGui import QFont
     fam = pick_ui_font()
+    mark("theme: find UI font")
     if fam:
         app.setFont(QFont(fam, 9))
+    mark("theme: set UI font")
     p = QPalette()
     c = {
         QPalette.Window: "#202020", QPalette.WindowText: "#f3f3f3", QPalette.Base: "#191919",
@@ -2258,6 +2262,7 @@ def apply_dark(app):
     p.setColor(QPalette.Disabled, QPalette.ButtonText, QColor("#6a6a6a"))
     p.setColor(QPalette.Disabled, QPalette.WindowText, QColor("#6a6a6a"))
     app.setPalette(p)
+    mark("theme: palette")
     app.setStyleSheet("""
         QWidget { color:#f3f3f3; }
         QToolTip { background:#2b2b2b; color:#f3f3f3; border:1px solid #454545; border-radius:4px; padding:4px 6px; }
@@ -2320,6 +2325,7 @@ def apply_dark(app):
         QDialog { background:#202020; }
         QTabWidget::pane { border:1px solid #2f2f2f; border-radius:6px; top:-1px; background:#1f1f1f; }
     """)
+    mark("theme: stylesheet")
 
 
 def win11_titlebar(widget):

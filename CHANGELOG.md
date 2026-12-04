@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.67.2-startup-beta3
+
+- Diagnostics only: startup.log splits the theme step (style, font lookup, font, palette, stylesheet); --startup-timing profiles from QApplication to first paint (cumulative and self time) and logs system uptime to confirm a cold boot. No behavior change.
+
 ## 0.67.2-startup-beta2
 
 - Startup: pick the UI font by asking only for the 5 candidate families instead of loading the whole system font list (QFontDatabase.families() was ~0.4 s on a machine with many fonts). Same font as before; CI checks it against the full list.

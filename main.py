@@ -47,6 +47,14 @@ def _write_timing(extra_print=False):
         prev = t
     total = (_MARKS[-1][1] - _T0 if _MARKS else 0) + (_AGE0 or 0)
     lines.append(f"{'TOTAL until usable':28s} {total:6.2f} s")
+    if "--startup-timing" in sys.argv and sys.platform == "win32":
+        try:                                      # confirma si fue un arranque en frío (recién reiniciado)
+            import ctypes
+            ctypes.windll.kernel32.GetTickCount64.restype = ctypes.c_ulonglong
+            up = ctypes.windll.kernel32.GetTickCount64() / 1000.0
+            lines.append(f"{'(system uptime)':28s} {up:6.0f} s")
+        except Exception:
+            pass
     txt = "\n".join(lines)
     try:
         from vfxexplorer.core import data_dir
@@ -200,6 +208,11 @@ def main():
     if crashlog:
         crashlog.install_qt()
     _mark("import Qt")
+    prof = None
+    if "--startup-timing" in sys.argv:            # perfil desde QApplication hasta el primer pintado
+        import cProfile
+        prof = cProfile.Profile()
+        prof.enable()
     app = QApplication(sys.argv)
     app.setApplicationName("VFX Explorer")
     _mark("QApplication")
@@ -212,8 +225,7 @@ def main():
     from vfxexplorer.widgets import apply_dark
     from vfxexplorer.mainwindow import MainWindow
     _mark("import app modules")
-    apply_dark(app)
-    _mark("apply dark theme")
+    apply_dark(app, mark=_mark)
     args, skip = [], False
     for a in sys.argv[1:]:                        # (los valores de --update-confirm / --pretend-version no son carpetas)
         if skip:
@@ -224,11 +236,6 @@ def main():
             args.append(a)
     timing = "--startup-timing" in sys.argv
     measure = timing or "--startup-measure" in sys.argv
-    prof = None
-    if timing:
-        import cProfile
-        prof = cProfile.Profile()
-        prof.enable()
     try:
         if os.environ.get("VFX_UPDATE_TEST_FAIL") and "--update-confirm" in sys.argv:
             raise RuntimeError("test: the new version fails to start")
@@ -246,20 +253,22 @@ def main():
                 pass
             os._exit(3)
         raise
-    if prof:
-        prof.disable()
     _mark("build window")
     w.show()
     _mark("show")
 
     def ready():
         _mark("first paint / idle")
+        if prof:
+            prof.disable()
         _write_timing(measure)
         if prof:
             import io
             import pstats
             out = io.StringIO()
-            pstats.Stats(prof, stream=out).sort_stats("cumulative").print_stats(30)
+            st = pstats.Stats(prof, stream=out)
+            st.sort_stats("cumulative").print_stats(45)
+            st.sort_stats("tottime").print_stats(30)
             import tempfile
             with open(os.path.join(tempfile.gettempdir(), "vfxexplorer_startup.log"), "a", encoding="utf-8") as f:
                 from vfxexplorer.startup_trace import stack_report
