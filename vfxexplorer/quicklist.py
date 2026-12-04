@@ -176,7 +176,24 @@ class QuickList(RightDragMixin, QListWidget):
 
     def mousePressEvent(self, ev):
         self._rd_press(ev)
+        it = self.itemAt(ev.position().toPoint())
+        if it is not None and it.data(ROLE_PATH):
+            self.last_path = it.data(ROLE_PATH)     # F2 sigue sabiendo cuál era aunque la lista se rearme
+            self.set_dim(False)
+        elif it is None and ev.button() == Qt.LeftButton:
+            self.set_dim(True)                     # clic en el fondo: el marcado queda tenue (no se pierde)
+            return
         super().mousePressEvent(ev)
+
+    def set_dim(self, on):
+        """Marcado tenue: el acceso de la carpeta actual se sigue viendo, pero sin el resaltado fuerte."""
+        on = bool(on)
+        if getattr(self, "_dim", False) == on:
+            return
+        self._dim = on
+        base = "QListWidget::item{padding-left:6px;}"
+        self.setStyleSheet(base + (" QListWidget::item:selected { background: rgba(255,255,255,0.07); "
+                                   "color: #cfd3d8; }" if on else ""))
 
     def mouseMoveEvent(self, ev):
         if self._rd_move(ev):

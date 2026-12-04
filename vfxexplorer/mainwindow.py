@@ -87,6 +87,84 @@ class ChevronButton(QToolButton):
         p.end()
 
 
+class _MiddleTabs(QObject):
+    """Clic con el botón del medio en Quick access, Workspace Pins o un árbol del panel izquierdo:
+    abre ese lugar en una pestaña nueva (de File Explorer, o del panel de la VFX Library debajo del visor)."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.win = win
+        self.views = {}
+
+    def watch(self, view, lib):
+        self.views[view.viewport()] = (view, lib)
+        view.viewport().installEventFilter(self)
+
+    def eventFilter(self, obj, ev):
+        t = ev.type()
+        if t in (QEvent.MouseButtonPress, QEvent.MouseButtonRelease, QEvent.MouseButtonDblClick) \
+                and ev.button() == Qt.MiddleButton and obj in self.views:
+            if t == QEvent.MouseButtonRelease:
+                view, lib = self.views[obj]
+                self.open(view, view.indexAt(ev.position().toPoint()), lib)
+            return True                         # sin seleccionar ni «clic» normal
+        return False
+
+    def open(self, view, ix, lib):
+        if not ix.isValid():
+            return
+        path = ix.data(Qt.UserRole)
+        if not path or not isinstance(path, str):
+            return
+        if ix.data(Qt.UserRole + 6):            # pin de archivo: su carpeta (sin tocar el disco: puede ser el NAS)
+            path = os.path.dirname(path)
+        w = self.win
+        pane = w.libpane if lib else w.explorer_active
+        if lib and not pane.allowed(path):
+            return
+        pane.add_tab(path, activate=False)
+        w.status.setText(f"Opened in a new tab: {os.path.basename(path.rstrip(chr(92) + '/')) or path}")
+
+
+class ElideLabel(QLabel):
+    """Texto de la barra de estado que se recorta con «…» en vez de empujar (y pisar) a los botones de al lado."""
+
+    def __init__(self, mode=Qt.ElideMiddle):
+        super().__init__()
+        self._full = ""
+        self._mode = mode
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.setMinimumWidth(0)
+
+    def setText(self, text):
+        self._full = text or ""
+        self.setToolTip(self._full if len(self._full) > 30 else "")
+        self._elide()
+
+    def text(self):
+        return self._full
+
+    def sizeHint(self):
+        sh = super().sizeHint()
+        sh.setWidth(min(self.fontMetrics().horizontalAdvance(self._full) + 6, 220))
+        return sh
+
+    def minimumSizeHint(self):
+        sh = super().minimumSizeHint()
+        sh.setWidth(0)
+        return sh
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        self._elide()
+
+    def _elide(self):
+        # contentsRect (sin márgenes del estilo) y un resto de seguridad: con escala de Windows al 125/150 %
+        # el ancho medido redondea distinto que el dibujado y la última letra quedaba cortada a medias
+        w = max(0, self.contentsRect().width() - 2 * self.margin() - self.indent() * (self.indent() > 0) - 8)
+        QLabel.setText(self, self.fontMetrics().elidedText(self._full, self._mode, w))
+
+
 class SubfolderSwitch(QWidget):
     """Interruptor de subcarpetas apagado · 1 nivel · toda la rama."""
     changed = Signal(int)
@@ -198,8 +276,8 @@ class MainWindow(QMainWindow):
         self._ready = True
         for p in self.all_panes:
             p._apply_folder_view()
-        from .hoverbox import HoverBox
-        self.hoverbox = HoverBox(self)
+        from .hoverbox import LazyHoverBox
+        self.hoverbox = LazyHoverBox(self)
         for p in self.all_panes:
             self.hoverbox.attach(p.grid)
             self.hoverbox.attach(p.list)
@@ -445,6 +523,9 @@ class MainWindow(QMainWindow):
                                                  and self._tree_menu(t, pos))
         for t in (self.tree, self.minitree, self.wintree, self.winbonsai):
             self.hook_tree_keys(t, self.open_in_explorer)
+            sc = QShortcut(QKeySequence("F2"), t)
+            sc.setContext(Qt.WidgetShortcut)
+            sc.activated.connect(lambda t=t: self._tree_f2(t))
         self._drives_gen = 0
         QTimer.singleShot(0, self.reload_tree_drives)
         self.tree_stack = QStackedWidget()
@@ -454,6 +535,11 @@ class MainWindow(QMainWindow):
         add_page(self.tree_stack, self.winbonsai, 'mainwindow.tree_stack:winbonsai')
 
         self.libside = LibrarySidebar(self)
+        self._middle = _MiddleTabs(self)            # botón del medio en el panel izquierdo → pestaña nueva
+        for w in (self.favs, self.wpins, self.tree, self.minitree, self.wintree, self.winbonsai):
+            self._middle.watch(w, lib=False)
+        for w in (self.lib_favs, self.lib_wpins, self.libside.tree):
+            self._middle.watch(w, lib=True)
         self.pipebar_side = PipelineBar(self, vertical=True)
         self.pipebars = [self.pipebar_top, self.pipebar_side]
         self.side_boxes = {}
@@ -912,7 +998,7 @@ class MainWindow(QMainWindow):
 
         # --- barra de estado: cantidad | subcarpetas, filtro, ordenar, ver, ⋯ | selección, tamaño, vistas
         sb = self.statusBar()
-        self.status = QLabel()
+        self.status = ElideLabel(Qt.ElideRight)
         sb.addWidget(self.status, 1)
 
         def sbtn(glyph, tip, slot=None, checkable=False):
@@ -941,9 +1027,16 @@ class MainWindow(QMainWindow):
         srl.setContentsMargins(10, 0, 4, 0)
         srl.setSpacing(2)
         sb.addPermanentWidget(self.sb_right)
-        self.status_right = QLabel()
-        self.status_right.setMaximumWidth(260)
+        sep = QFrame()                            # divisor entre los botones de la izquierda y el archivo
+        sep.setFrameShape(QFrame.VLine)
+        sep.setFixedWidth(1)
+        sep.setStyleSheet("background:#3a3a3a; border:none;")
+        sep.setFixedHeight(16)
+        srl.addWidget(sep)
+        srl.addSpacing(8)
+        self.status_right = ElideLabel()          # solo el nombre del archivo (la ruta completa, en el tooltip)
         srl.addWidget(self.status_right, 1)
+        srl.addSpacing(10)                        # aire entre el nombre y el slider
         self.size_slider = QSlider(Qt.Horizontal)
         self.size_slider.setRange(96, 320)
         self.size_slider.setFixedWidth(110)
@@ -1004,7 +1097,6 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Alt+Shift+P"), self, self.toggle_details)
         QApplication.instance().installEventFilter(self)
         QTimer.singleShot(0, self._apply_hidden_drives)
-        self._sidetab_changed(self.sidetabs.currentIndex())
         self._sidetab_changed(self.sidetabs.currentIndex())
         self._reload_sidebar()
         self.apply_features()
@@ -1131,7 +1223,10 @@ class MainWindow(QMainWindow):
         self.cmd_left.setFixedWidth(lw - 1)
         rw = (s[2] + hw) if (self.info_area.isVisible() and s[2] > 0) else 0
         self.cmd_right.setFixedWidth(max(self.cmd_right.layout().sizeHint().width(), rw))
-        self.sb_right.setFixedWidth(max(self.sb_right.layout().sizeHint().width(), rw))
+        m = self.sb_right.layout().contentsMargins()          # mínimo: slider + 2 botones + un poco de ruta
+        base = m.left() + m.right() + self.size_slider.width() + self.sb_list.sizeHint().width() \
+            + self.sb_grid.sizeHint().width() + 8 + 1 + 8 + 10
+        self.sb_right.setFixedWidth(max(base + 150, rw))
         # buscador de ancho fijo (no baila) y, lado a lado, cada cabecera alineada con su panel
         self.gsearch_box.setFixedWidth(int(self.width() * 0.19))     # crece con la ventana
         A, B = self.paneA, self.paneB
@@ -2163,6 +2258,16 @@ class MainWindow(QMainWindow):
             self._pin_ws_action(m, [pane.current_dir()])
         m.addSeparator()
         m.addAction(self.icons.glyph("gear", 16), "Options…", self.open_settings)
+        m.addSeparator()
+        self.updater().fill_menu(m)
+
+    def updater(self):
+        """Check for updates (se crea recién cuando se usa: no suma nada al arranque)."""
+        u = getattr(self, "_updater", None)
+        if u is None:
+            from .updater_ui import Updater
+            u = self._updater = Updater(self)
+        return u
 
     # ------------------------------------------------------------------ modos: Explorador / VFX Library
     def mode(self):
@@ -2378,6 +2483,11 @@ class MainWindow(QMainWindow):
             return "#4cc2ff"
         return None
 
+    def _status_file(self, path):
+        """Barra de estado: solo el nombre del archivo; la ruta completa queda en el tooltip."""
+        self.status_right.setText(os.path.basename(path.rstrip("\\/")) or path)
+        self.status_right.setToolTip(fwd(path))
+
     def change_extension(self, pane, ents):
         """Cambia solo la extensión de uno o varios archivos (y de todos los frames de una secuencia)."""
         def ext_of(e):
@@ -2577,15 +2687,25 @@ class MainWindow(QMainWindow):
             self.set_active(o)
             o.view().setFocus()
 
-    def _sync_quick(self, d):
-        """Acceso rápido: queda marcado solo el ítem de la carpeta actual (si está)."""
+    def _sync_quick(self, d, only=None):
+        """Quick access y Workspace Pins: queda marcado solo el acceso de la carpeta actual (si está).
+        Un pin de archivo queda marcado si fue el último que tocaste y estás en su carpeta."""
         k = norm_key(d) if d else None
-        for w in (self.favs, self.lib_favs):
+        lists = only or (self.favs, self.lib_favs, self.wpins, self.lib_wpins)
+        for w in lists:
             hit = None
+            last = getattr(w, "last_path", None)
             for i in range(w.count()):
-                p = w.item(i).data(Qt.UserRole)
-                if k and p and norm_key(p) == k:
-                    hit = w.item(i)
+                it = w.item(i)
+                p = it.data(Qt.UserRole)
+                if not k or not p:
+                    continue
+                if it.data(Qt.UserRole + 6):          # pin de archivo
+                    if last and p == last and norm_key(os.path.dirname(p)) == k:
+                        hit = it
+                        break
+                elif norm_key(p) == k:
+                    hit = it
                     break
             w.blockSignals(True)
             if hit is not None:
@@ -2593,6 +2713,7 @@ class MainWindow(QMainWindow):
             else:
                 w.clearSelection()
                 w.setCurrentRow(-1)
+            w.set_dim(False)
             w.blockSignals(False)
 
     def _bonsai_visit(self, pane, d):
@@ -2718,6 +2839,45 @@ class MainWindow(QMainWindow):
                 p.refresh()
         for pb in self.pipebars:
             pb.reload()
+
+    def dir_listed(self, path, names):
+        """Una carpeta se acaba de listar en un panel: los árboles que ya la tenían abierta quedan con las mismas
+        subcarpetas (aparecen las nuevas, se van las borradas o renombradas). Sin leer el disco otra vez."""
+        if not path or path.startswith("::"):
+            return
+        low = {n.lower() for n in names}
+        for t in (self.tree, self.wintree):        # árboles completos: misma lista que el panel
+            if t.mini:
+                continue
+            it = t._items.get(t._key(path))
+            if it is None or not it.data(0, Qt.UserRole + 1):
+                continue
+            kids = {it.child(i).text(0).lower() for i in range(it.childCount())}
+            if kids != low:
+                t._apply_names(it, path, list(names))
+                t.apply_hidden()
+        for t in (self.minitree, self.winbonsai):  # Mini tree / Bonsai: solo se van las que ya no existen
+            it = t._items.get(t._key(path))
+            if it is None:
+                continue
+            gone = [it.child(i).data(0, Qt.UserRole) for i in range(it.childCount())
+                    if it.child(i).text(0).lower() not in low and it.child(i).data(0, Qt.UserRole)]
+            for g in gone:
+                t.remove(g)
+        ls = self.libside                          # árbol de la VFX Library
+        it = ls._find(path) if hasattr(ls, "_find") else None
+        if it is not None and it.data(0, Qt.UserRole + 1):
+            have = {}
+            for i in range(it.childCount()):
+                cp = it.child(i).data(0, Qt.UserRole)
+                if cp:
+                    have[os.path.basename(cp.rstrip("\\/")).lower()] = it.child(i)
+            vis = {n.lower() for n in names if not n.startswith(".")}
+            if set(have) != vis:
+                for k, c in have.items():
+                    if k not in vis:
+                        it.removeChild(c)
+                ls._fill(it, path, [n for n in names if not n.startswith(".")])
 
     def refresh_dirs(self, dirs):
         keys = {norm_key(d) for d in dirs if d}
@@ -2950,7 +3110,7 @@ class MainWindow(QMainWindow):
             self.pdf_pages.append(lb)
         self.details_stack.setCurrentIndex(2)
         self.pdf_area.verticalScrollBar().setValue(0)
-        self.status_right.setText(fwd(e.path))
+        self._status_file(e.path)
         self._pdf_src = (e.path, min(n, 40))
         QTimer.singleShot(0, lambda t=self.pdf_token: self._pdf_render_next(t, 0))
         return True
@@ -3033,7 +3193,7 @@ class MainWindow(QMainWindow):
         self.text_meta.setText(f"{human_size(e.size)} · {txt.count(chr(10)) + 1} lines · {fmt_time(e.mtime)} · "
                                f"{fwd(e.dirpath)}")
         self.details_stack.setCurrentIndex(1)
-        self.status_right.setText(fwd(e.path))
+        self._status_file(e.path)
         return True
 
     def _show_info(self, e):
@@ -3069,7 +3229,7 @@ class MainWindow(QMainWindow):
             f"<div style='font-size:10pt; font-weight:bold; color:#eee;'>{soft(e.name)}</div><table width='100%'>"
             + "".join(f"<tr><td class='k'>{k}</td><td>{v}</td></tr>" for k, v in rows))
         self.info.setText(self._info_base + "</table>")
-        self.status_right.setText(fwd(e.pattern_path("hash")))
+        self._status_file(e.pattern_path("hash"))
         ffprobe = find_tool(self.cfg["ffmpeg"], "ffprobe")
         self.thumbs.storage_pools.for_path(e.path).start(InfoTask(self.info_token, e, ffprobe, self.thumbs.index,
                                         bool(self.cfg["sidecar_previews"]), self.info_signals))
@@ -3892,6 +4052,9 @@ class MainWindow(QMainWindow):
             hint.setForeground(QColor("#6b7178"))
             L.addItem(hint)
         L.blockSignals(False)
+        lp = getattr(self, "libpane", None)        # rearmada: queda marcado el pin de la carpeta actual
+        if lp is not None:
+            self._sync_quick(lp.current_dir(), only=(L,))
 
     def add_libpins(self, paths):
         w = self._ws_entry()
@@ -4072,6 +4235,93 @@ class MainWindow(QMainWindow):
         for t in self.wintrees:
             t.set_quick(specs)
 
+    def _wintree_quick_rename(self, it, tree=None):
+        """Acceso de arriba del árbol estilo Windows: cambia solo el nombre que se ve ahí (la carpeta no cambia).
+        Se edita en el lugar, sobre el texto, como en Quick access."""
+        if not it.data(0, Qt.UserRole) or it.data(0, WinNavTree.ROLE_SYS):
+            return
+        self._tree_edit(tree or it.treeWidget(), it, "quick")
+
+    def _tree_f2(self, tree):
+        """F2 en un árbol de File Explorer: en un acceso de arriba, «Rename here»; en una carpeta, la renombra."""
+        it = tree.currentItem()
+        if it is None or not it.data(0, Qt.UserRole):
+            return
+        if tree in self.wintrees and it.data(0, WinNavTree.ROLE_QUICK):
+            self._wintree_quick_rename(it, tree)
+            return
+        self._tree_rename_folder(tree, it)
+
+    def _tree_rename_folder(self, tree, it):
+        """Renombra de verdad la carpeta del árbol (no los discos ni This PC), editando el texto en el lugar."""
+        p = it.data(0, Qt.UserRole)
+        if not p or p.startswith("::") or it.parent() is tree.root or os.path.splitdrive(p)[1] in ("", "\\", "/"):
+            return
+        self._tree_edit(tree, it, "folder")
+
+    def _tree_edit(self, tree, it, kind):
+        """Edición en el lugar de un ítem del árbol: el ítem es editable solo mientras dura."""
+        if not hasattr(tree, "_rename_hooked"):
+            tree._rename_hooked = True
+            tree.itemChanged.connect(lambda item, col, t=tree: self._tree_edited(t, item))
+            tree.itemDelegate().closeEditor.connect(lambda *a, t=tree: QTimer.singleShot(0, lambda: self._tree_edit_end(t)))
+        tree._editing = (it, kind, it.text(0), it.data(0, Qt.UserRole))
+        tree.blockSignals(True)
+        it.setFlags(it.flags() | Qt.ItemIsEditable)
+        tree.blockSignals(False)
+        tree.setCurrentItem(it)
+        tree.editItem(it, 0)
+
+    def _tree_edit_end(self, tree):
+        ed = getattr(tree, "_editing", None)
+        if not ed:
+            return
+        tree._editing = None
+        it = ed[0]
+        try:
+            tree.blockSignals(True)
+            it.setFlags(it.flags() & ~Qt.ItemIsEditable)
+            tree.blockSignals(False)
+        except RuntimeError:
+            pass
+
+    def _tree_edited(self, tree, item):
+        ed = getattr(tree, "_editing", None)
+        if not ed or ed[0] is not item:
+            return
+        it, kind, old, p = ed
+        self._tree_edit_end(tree)
+        new = item.text(0).strip()
+        if new == old:
+            return
+        if kind == "quick":
+            real = it.data(0, WinNavTree.ROLE_REAL) or os.path.basename(p.rstrip("\\/"))
+            QTimer.singleShot(0, lambda: self._set_quick_name(p, None if (not new or new == real) else new))
+            return
+        tree.blockSignals(True)
+        item.setText(0, old)                  # vuelve hasta que el disco confirme (el árbol se pone al día solo)
+        tree.blockSignals(False)
+        if new:
+            QTimer.singleShot(0, lambda: self._rename_folder_to(p, new))
+
+    def _rename_folder_to(self, p, new):
+        p = os.path.normpath(p)
+        parent, name = os.path.split(p)
+        if not new or new == name:
+            return
+        e = Entry(kind="dir", dirpath=parent, name=name, path=p)
+        if not self.rename_inline(e, new):
+            return
+        newp = os.path.join(parent, new)
+        self.refresh_dirs({parent})
+        for t in (self.minitree, self.winbonsai):          # Bonsai / Mini tree: la visitada se va (la nueva aparece al entrar)
+            if t._items.get(t._key(p)) is not None:
+                t.remove(p)
+        for pane in self.panes:                            # un panel que estaba adentro sigue adentro, con el nombre nuevo
+            cur = pane.current_dir() or ""
+            if cur and (same_path(cur, p) or norm_key(cur).startswith(norm_key(p).rstrip("\\/") + os.sep)):
+                pane.navigate(newp + cur[len(p):])
+
     def _wintree_quick_menu(self, it, pos):
         """Modo Windows: el menú de los accesos de arriba (como en Quick access / Workspace Pins)."""
         T = WinNavTree
@@ -4092,15 +4342,7 @@ class MainWindow(QMainWindow):
             self._color_menu(m, [dir_target(p)])
         m.addSeparator()
         if not sysk:
-            def rename():
-                cur = it.text(0)
-                new, ok = QInputDialog.getText(self, "Rename here", "Name shown here (the folder keeps its name):",
-                                               text=cur)
-                if ok:
-                    new = new.strip()
-                    real = it.data(0, T.ROLE_REAL) or os.path.basename(p.rstrip("\\/"))
-                    self._set_quick_name(p, None if (not new or new == real) else new)
-            m.addAction("Rename here…", rename)
+            m.addAction("Rename here\tF2", lambda: self._wintree_quick_rename(it))
             if (self.cfg["quick_names"] or {}).get(norm_key(p)):
                 m.addAction("Back to the folder's name", lambda: self._set_quick_name(p, None))
         if sysk:
@@ -4270,6 +4512,11 @@ class MainWindow(QMainWindow):
 
     def _quick_rename(self, w, it=None):
         it = it or w.currentItem()
+        if it is None and getattr(w, "last_path", None):    # el clic abrió el acceso y la lista se rearmó
+            for i in range(w.count()):
+                if w.item(i).data(Qt.UserRole) == w.last_path:
+                    it = w.item(i)
+                    break
         if it is None or not it.data(Qt.UserRole) or it.data(Qt.UserRole + 1) or not (it.flags() & Qt.ItemIsEditable):
             return
         self._quick_editing = (w, it)
@@ -4423,6 +4670,8 @@ class MainWindow(QMainWindow):
             m.addAction("View in VFX Library", lambda: self.open_library(p))
         else:
             m.addAction("Add to the VFX Library", lambda: self.open_library(p))
+        if it.parent() is not tree.root:
+            m.addAction("Rename\tF2", lambda: self._tree_rename_folder(tree, it))
         self._color_menu(m, [dir_target(p)])
         m.addAction("Open in Windows Explorer", lambda: self.open_default(p))
         m.exec(tree.viewport().mapToGlobal(pos))

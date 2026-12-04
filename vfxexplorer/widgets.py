@@ -663,7 +663,7 @@ class Icons:
         return self._c[key]
 
     def app_icon(self):
-        """Ícono de la app: dos carpetas amarillas con un tracking marker azul (= assets/icon.ico)."""
+        """Ícono de la app: dos carpetas amarillas, visor y play azules, cajón azul atrás (= assets/icon.ico)."""
         icon = QIcon()
         for S in (16, 24, 32, 48, 64, 128, 256):
             icon.addPixmap(app_icon_pixmap(S))
@@ -674,54 +674,82 @@ class Icons:
 # Delegate de la grilla
 # ----------------------------------------------------------------------------
 
-APP_ICON_FOLDERS = ("#e6a820", "#ffcf48")     # atrás, adelante (el amarillo de las carpetas)
-APP_ICON_FRONT_TOP = "#fbd976"                 # franja clara arriba de la carpeta de adelante
-APP_ICON_MARKER = "#0a7bca"                    # visor azul
+APP_ICON_BACK = "#d29400"                      # carpeta de atrás
+APP_ICON_FRONT_TAB = "#e0a000"                 # solapa de la carpeta de adelante
+APP_ICON_FRONT = "#ffcb45"                     # frente de la carpeta de adelante
+APP_ICON_BLUE = "#1e78d6"                      # visor, play y cajón
+APP_ICON_SHADOW = QColor(0, 0, 0, 115)         # sombra negra translúcida (45 %)
+
+
+def _app_icon_folder(dx=0.0, dy=0.0):
+    """Silueta de carpeta (solapa + frente redondeado) en el espacio de diseño de 100 unidades."""
+    tab = QPainterPath()
+    tab.moveTo(10, 26)
+    tab.arcTo(QRectF(10, 17, 18, 18), 180, -90)
+    tab.lineTo(35, 17)
+    tab.lineTo(41, 23)
+    tab.lineTo(81, 23)
+    tab.arcTo(QRectF(72, 23, 18, 18), 90, -90)
+    tab.lineTo(90, 59)
+    tab.lineTo(10, 59)
+    tab.closeSubpath()
+    body = QPainterPath()
+    body.addRoundedRect(QRectF(10, 28, 80, 58), 9, 9)
+    return tab.translated(dx, dy), body.translated(dx, dy)
 
 
 def app_icon_pixmap(S):
-    """Dos carpetas amarillas sólidas con el visor azul. La de atrás asoma apenas y tiene un corte fino alrededor
-    de la de adelante; el conjunto ocupa casi todo el cuadro para que en la barra de tareas se vea grande."""
+    """Dos carpetas: la de adelante con un visor (cuatro esquinas) y un play; la de atrás corrida abajo a la
+    izquierda, con un cajón azul que asoma debajo (centrado con el play) y la sombra de la de adelante encima,
+    recortada a la silueta de la de atrás. Ocupa casi todo el cuadro para que en la barra de tareas se vea grande."""
     pm = QPixmap(S, S)
     pm.fill(Qt.transparent)
     p = QPainter(pm)
     p.setRenderHint(QPainter.Antialiasing)
-    gw, gh, off = 53, 47, 6                    # carpeta de adelante 47×41, la de atrás corrida 6, 6
-    k = S / 64.0 * (63.0 / gw)
-    ox, oy = (S - gw * k) / 2, (S - gh * k) / 2
-    fx, fy, fw, fh = ox + off * k, oy, 47 * k, 41 * k
-    r = 6 * k
-    lw = max(1.0, fw * .07)
-    front = QRectF(fx, fy, fw, fh)
-    fp = QPainterPath()
-    fp.addRoundedRect(front, r + lw / 2, r + lw / 2)
-    bp = QPainterPath()
-    bp.addRoundedRect(QRectF(fx - off * k, fy + off * k, fw, fh), r + lw / 2, r + lw / 2)
-    gap = QPainterPath()                       # separación fina entre las dos carpetas
-    ins = lw / 2
-    gap.addRoundedRect(front.adjusted(ins - lw * 1.1, ins - lw * 1.1, lw * 1.1 - ins, lw * 1.1 - ins), r + lw, r + lw)
-    p.fillPath(bp.subtracted(gap), QColor(APP_ICON_FOLDERS[0]))
-    p.fillPath(fp, QColor(APP_ICON_FOLDERS[1]))
-    p.save()
-    p.setClipRect(QRectF(fx, fy, fw, fh * .23))
-    p.fillPath(fp, QColor(APP_ICON_FRONT_TOP))
-    p.restore()
-    col = QColor(APP_ICON_MARKER)              # visor: cuatro esquinas + cruz al centro
-    p.setPen(QPen(col, max(1.0, fw * .072), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    k = S * .98 / 88.0                         # el dibujo mide 88 × 81 unidades (x 2–90, y 17–98)
+    p.translate(S / 2, S / 2)
+    p.scale(k, k)
+    p.translate(-46, -57.5)
+    bold = 1.35 if S <= 16 else 1.2 if S <= 24 else 1.0   # trazos un poco más gruesos en tamaños chicos
+
+    back_tab, back_body = _app_icon_folder(-8, 12)
+    back = back_tab.united(back_body)
+    p.fillPath(back, QColor(APP_ICON_BACK))
+    drawer = QPainterPath()                    # cajón del Explorador, en la carpeta de atrás
+    drawer.moveTo(34, 86)
+    drawer.lineTo(34, 72)
+    drawer.arcTo(QRectF(34, 66, 12, 12), 180, -90)
+    drawer.lineTo(76, 66)
+    drawer.arcTo(QRectF(70, 66, 12, 12), 90, -90)
+    drawer.lineTo(82, 86)
+    drawer.closeSubpath()
+    p.fillPath(drawer.translated(-8, 12), QColor(APP_ICON_BLUE))
+
+    sh_tab, sh_body = _app_icon_folder(-3.5, 4.5)
+    p.fillPath(sh_tab.united(sh_body).intersected(back), APP_ICON_SHADOW)
+
+    tab, body = _app_icon_folder()
+    p.fillPath(tab, QColor(APP_ICON_FRONT_TAB))
+    p.fillPath(body, QColor(APP_ICON_FRONT))
+
+    col = QColor(APP_ICON_BLUE)
+    p.setPen(QPen(col, 4.5 * bold, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
     p.setBrush(Qt.NoBrush)
-    x0, x1 = fx + fw * .172, fx + fw * .828
-    y0, y1 = fy + fh * .2, fy + fh * .81
-    ax, ay = fw * .19, fh * .19
-    for x, y, dx, dy in ((x0, y0, 1, 1), (x1, y0, -1, 1), (x0, y1, 1, -1), (x1, y1, -1, -1)):
+    for pts in (((18, 46), (18, 35), (29, 35)), ((71, 35), (82, 35), (82, 46)),
+                ((82, 68), (82, 79), (71, 79)), ((29, 79), (18, 79), (18, 68))):
         path = QPainterPath()
-        path.moveTo(x + dx * ax, y)
-        path.lineTo(x, y)
-        path.lineTo(x, y + dy * ay)
+        path.moveTo(*pts[0])
+        for pt in pts[1:]:
+            path.lineTo(*pt)
         p.drawPath(path)
-    p.setPen(QPen(col, max(1.0, fw * .05), Qt.SolidLine, Qt.RoundCap))
-    cx, cy, c = fx + fw * .5, fy + fh * .505, fw * .095
-    p.drawLine(QPointF(cx - c, cy), QPointF(cx + c, cy))
-    p.drawLine(QPointF(cx, cy - c), QPointF(cx, cy + c))
+    play = QPainterPath()
+    play.moveTo(44, 46)
+    play.lineTo(44, 68)
+    play.lineTo(63, 57)
+    play.closeSubpath()
+    p.setPen(QPen(col, 4.0 * bold, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.setBrush(col)
+    p.drawPath(play)
     p.end()
     return pm
 
@@ -1798,10 +1826,10 @@ class SettingsDialog(QDialog):
         from .core import find_image_viewer
         auto = find_image_viewer()
         if auto:
-            self.img_viewer.setPlaceholderText(f"Auto: {os.path.basename(auto)} (next to VFX Explorer)")
+            self.img_viewer.setPlaceholderText(f"Auto: {auto}")
         lay.addRow("Image viewer:", w)
-        lay.addRow("", _hint("Opens images on double click. Empty = PhotoLiteFast*.exe if it is next to "
-                             "VFX Explorer" + (f" (found: {os.path.basename(auto)})" if auto else "")
+        lay.addRow("", _hint("Opens images on double click. Empty = PhotoLiteFast*.exe in VFX Explorer's folder "
+                             "or in a PhotoLite… folder next to it" + (f" (found: {os.path.basename(auto)})" if auto else "")
                              + ", otherwise the default app."))
         w, self.hdr_app = self._path_row(cfg["hdr_app"], "Program for EXR / HDR", exe_f)
         self.hdr_viewer = QCheckBox("Use the image viewer")

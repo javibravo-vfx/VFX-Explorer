@@ -217,7 +217,7 @@ class WorkspaceButton(QToolButton):
         self.setMenu(self.m)
         self._label = ""
         # cómo estaba cada workspace al abrir la app (para «Reset» con Keep updated)
-        self._start = {w["name"]: copy.deepcopy(w["state"]) for w in self.items()}
+        self._start = {w["name"]: copy.deepcopy(w.get("state")) for w in self.items() if w.get("name")}
         self.refresh()
 
     def _font(self):

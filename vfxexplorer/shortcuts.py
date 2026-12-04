@@ -32,11 +32,12 @@ SHORTCUTS = [
     ("Tabs", [
         ("Ctrl+T", "New tab"),
         ("Ctrl+W  ·  Middle click", "Close tab"),
+        ("Middle click on a folder", "Open it in a new tab (also in Quick access, Workspace Pins and the folder trees; in the VFX Library, in its pane below the viewer)"),
         ("Ctrl+Shift+T", "Reopen the last closed tab"),
         ("Ctrl+Tab  /  Ctrl+Shift+Tab", "Next / previous tab"),
     ]),
     ("Files", [
-        ("F2", "Rename (in Quick access: only the name shown there, the folder keeps its name)"),
+        ("F2", "Rename (in Quick access and Workspace Pins: only the name shown there, the folder keeps its name; in a folder tree: renames the folder)"),
         ("Ctrl+Click  ·  Shift+Click", "Add to the selection / select a range"),
         ("Ctrl+A", "Select all"),
         ("Del", "Send to the Recycle Bin (network drives: asks, deletes permanently)"),

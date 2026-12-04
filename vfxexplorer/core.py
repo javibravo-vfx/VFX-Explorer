@@ -565,26 +565,48 @@ def scan_dir(path, show_hidden=False, collapse=True):
 REVIEW_SUFFIX = ".review.json"
 
 
+_VIEWER_CACHE = [None]
+
+
 def find_image_viewer():
-    """Visor de imágenes portable al lado de VFX Explorer: PhotoLiteFast*.exe (la versión más nueva si hay
-    varias, p. ej. PhotoLiteFast12.exe). Busca en la carpeta del exe y una carpeta adentro."""
+    """Visor de imágenes portable: PhotoLiteFast*.exe (la versión más nueva si hay varias, p. ej.
+    PhotoLiteFast12.exe). Busca en la carpeta de VFX Explorer y una carpeta adentro; si no está, en la carpeta
+    de arriba, que puede tener las dos apps lado a lado (Portable\\VFXExplorer y Portable\\PhotoLiteFast).
+    En la de arriba solo mira lo que se llama PhotoLite*: no recorre carpetas ajenas."""
+    c = _VIEWER_CACHE[0]
+    if c and os.path.isfile(c):
+        return c
+
+    def pick(cands):
+        found = []
+        for c in cands:
+            n = os.path.basename(c).lower()
+            if n.startswith("photolitefast") and n.endswith(".exe") and os.path.isfile(c):
+                m = re.search(r"(\d+)", n[len("photolitefast"):])
+                found.append((int(m.group(1)) if m else 0, c))
+        return max(found)[1] if found else ""
+
+    def listed(d):
+        try:
+            return [os.path.join(d, n) for n in os.listdir(d)]
+        except OSError:
+            return []
+
     base = app_dir()
-    found = []
-    try:
-        cands = [os.path.join(base, n) for n in os.listdir(base)]
-        for d in [c for c in cands if os.path.isdir(c)]:
-            try:
-                cands += [os.path.join(d, n) for n in os.listdir(d)]
-            except OSError:
-                pass
-    except OSError:
-        return ""
-    for c in cands:
-        n = os.path.basename(c).lower()
-        if n.startswith("photolitefast") and n.endswith(".exe") and os.path.isfile(c):
-            m = re.search(r"(\d+)", n[len("photolitefast"):])
-            found.append((int(m.group(1)) if m else 0, c))
-    return max(found)[1] if found else ""
+    cands = listed(base)
+    for d in [c for c in cands if os.path.isdir(c)]:
+        cands += listed(d)
+    hit = pick(cands)
+    if not hit:
+        up = os.path.dirname(os.path.normpath(base))
+        if up and os.path.normcase(up) != os.path.normcase(os.path.normpath(base)):
+            near = [c for c in listed(up) if os.path.basename(c).lower().startswith("photolite")]
+            more = []
+            for d in [c for c in near if os.path.isdir(c)]:
+                more += listed(d)
+            hit = pick(near + more)
+    _VIEWER_CACHE[0] = hit or None
+    return hit
 
 
 # ----------------------------------------------------------------------------
@@ -949,6 +971,9 @@ class Config:
         "use_chromaticities": True,
         "threads": 4,
         "show_hidden": False,
+        "update_auto": False,           # Check for updates automatically (apagado por defecto)
+        "update_last_check": 0,         # último chequeo exitoso (como mucho uno por día)
+        "update_skip": "",              # «Later» en el aviso automático: esa versión no se vuelve a ofrecer sola
         "hide_extensions": True,        # Name sin la extensión (como Windows); F2 no la puede cambiar
         "sidecar_previews": True,
         "pipeline_use_stm": False,      # obsoleto (0.11): se importa una vez
@@ -1144,7 +1169,7 @@ class Config:
         return self.data.get(k, default)
 
     def save_if_changed(self):
-        """Startup only: skip an unchanged disk snapshot; preserve migrations/defaults."""
+        """Skip an unchanged snapshot; still persist changed data and migrations."""
         try:
             with open(self.path, "r", encoding="utf-8") as f:
                 if json.load(f) == self.data:

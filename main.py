@@ -172,6 +172,9 @@ def selftest():
 
 
 def main():
+    if "--apply-update" in sys.argv:              # auxiliar del auto update: sin Qt ni el resto de la app
+        from vfxexplorer.selfupdate import run_helper
+        sys.exit(run_helper(sys.argv))
     if "--nas-stress" in sys.argv:
         from vfxexplorer.nas_stress import run
         sys.exit(run(sys.argv))
@@ -211,7 +214,14 @@ def main():
     _mark("import app modules")
     apply_dark(app)
     _mark("apply dark theme")
-    args = [a for a in sys.argv[1:] if not a.startswith("-")]
+    args, skip = [], False
+    for a in sys.argv[1:]:                        # (los valores de --update-confirm / --pretend-version no son carpetas)
+        if skip:
+            skip = False
+        elif a in ("--update-confirm", "--pretend-version"):
+            skip = True
+        elif not a.startswith("-"):
+            args.append(a)
     timing = "--startup-timing" in sys.argv
     measure = timing or "--startup-measure" in sys.argv
     prof = None
@@ -219,7 +229,23 @@ def main():
         import cProfile
         prof = cProfile.Profile()
         prof.enable()
-    w = MainWindow(args[0] if args else None)
+    try:
+        if os.environ.get("VFX_UPDATE_TEST_FAIL") and "--update-confirm" in sys.argv:
+            raise RuntimeError("test: the new version fails to start")
+        w = MainWindow(args[0] if args else None)
+    except Exception:
+        if "--update-confirm" in sys.argv:        # recién actualizada y no arranca: avisar al auxiliar y salir ya
+            try:
+                from vfxexplorer.core import app_dir
+                from vfxexplorer.selfupdate import update_dir
+                tok = sys.argv[sys.argv.index("--update-confirm") + 1]
+                with open(os.path.join(update_dir(app_dir()), f"failed_{tok}"), "w") as f:
+                    import traceback
+                    f.write(traceback.format_exc())
+            except Exception:
+                pass
+            os._exit(3)
+        raise
     if prof:
         prof.disable()
     _mark("build window")
@@ -235,8 +261,8 @@ def main():
             out = io.StringIO()
             pstats.Stats(prof, stream=out).sort_stats("cumulative").print_stats(30)
             import tempfile
-            from vfxexplorer.startup_trace import stack_report
             with open(os.path.join(tempfile.gettempdir(), "vfxexplorer_startup.log"), "a", encoding="utf-8") as f:
+                from vfxexplorer.startup_trace import stack_report
                 f.write("\n" + out.getvalue() + "\n" + stack_report())
         if measure:
             QTimer.singleShot(300, w.close)
@@ -246,6 +272,18 @@ def main():
                 app.aboutToQuit.connect(crashlog.stop_freeze_watch)
             except Exception:
                 pass
+        try:                                      # auto update: nada al abrir; como mucho un chequeo a los 15 s
+            from vfxexplorer.core import app_dir
+            if "--update-confirm" in sys.argv or os.path.isdir(os.path.join(app_dir(), "VFXExplorer_data", "update")):
+                from vfxexplorer.updater_ui import after_start
+                after_start(w)
+            if w.cfg["update_auto"]:
+                QTimer.singleShot(15000, lambda: w.updater().check(manual=False))
+        except Exception:
+            import traceback
+            traceback.print_exc()
+        if os.environ.get("VFX_UPDATE_TEST_EXIT") and "--update-confirm" in sys.argv:
+            QTimer.singleShot(1500, app.quit)     # (pruebas del build: la versión nueva confirma y se cierra)
     QTimer.singleShot(0, ready)
     sys.exit(app.exec())
 

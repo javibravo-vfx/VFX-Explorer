@@ -235,3 +235,37 @@ class _Filter(QObject):
         except RuntimeError:
             pass
         return False
+
+
+class LazyHoverBox(QObject):
+    """Keep mouse tracking, but create the tooltip UI only when needed."""
+    def __init__(self, app):
+        super().__init__(app)
+        self.app = app
+        self._box = None
+        self._views = []
+
+    def attach(self, view):
+        if self._box is not None:
+            self._box.attach(view)
+            return
+        self._views.append(view)
+        view.viewport().setMouseTracking(True)
+        view.viewport().installEventFilter(self)
+
+    def eventFilter(self, obj, event):
+        if (self._box is None and event.type() == QEvent.MouseMove
+                and self.app.cfg["hover_box"]
+                and QApplication.mouseButtons() == Qt.NoButton):
+            box = HoverBox(self.app)
+            self._box = box
+            for view in self._views:
+                view.viewport().removeEventFilter(self)
+                box.attach(view)
+            self._views.clear()
+            box._event(obj, event)
+        return False
+
+    def hide_box(self, keep_timer=False):
+        if self._box is not None:
+            self._box.hide_box(keep_timer=keep_timer)

@@ -1,11 +1,76 @@
 # Changelog
 
-## 0.65.3-startup-beta
+## 0.67.2-startup-beta
 
-- Experimental startup branch: defer PDFium until the first PDF; keep NumPy and OpenImageIO eager to preserve image loading.
-- Skip the workspace startup config write if its on-disk JSON is unchanged (migrations and changes still persist).
-- Add per-stack timings to `--startup-timing`, isolate theme timing, and add `--startup-measure` for unprofiled startup measurements.
-- No changes to thumbnail scheduling, scroll, NAS routing, workspace layout, or image decoding. First PDF can incur the deferred import cost. Cold Windows A/B validation pending.
+- Experimental startup branch based on 0.67.1. Load PDFium on first PDF, skip unchanged workspace config writes, and profile Qt stack construction.
+- Restore saved tabs without an unnecessary initial folder load; remove duplicate sidebar refresh; instantiate hover preview UI on first enabled mouse move.
+- Keep NumPy/OpenImageIO eager and preserve current theme, icon, updater, thumbnail scheduling, NAS handling and layouts.
+- CI on this branch adds an unprofiled A/B startup run against the v0.67.1 release on the same runner (warm caches, not a cold boot).
+- Cold Windows A/B validation pending. No release from this branch.
+
+## 0.67.1
+
+- New app icon: two folders, the front one with a blue viewfinder and a play button, the back one with the blue drawer peeking out under a soft shadow. Same drawing for the window, the taskbar and `VFXExplorer.exe`.
+- `scripts/make_app_icon.py` regenerates `assets/icon.ico` (16–256 px, each size drawn on its own) and `assets/icon.png` from the code.
+
+## 0.67.0
+
+- Auto update: "Check for updates…" and "Check for updates automatically" (off by default) in the ••• menu.
+- The window shows the installed and available versions, the download size and the release notes, with Update & Restart / Later.
+- The automatic check runs 15 s after opening, at most once a day, in its own thread. With no internet nothing happens.
+- The ZIP is downloaded to `VFXExplorer_data\update`. Its size and SHA-256 are checked, and every entry is validated (no path traversal, links or unexpected files) before anything is touched.
+- VFX Explorer closes and the new version replaces only the package (`VFXExplorer.exe`, `_internal`, `bin`, `licenses`, `README.md`). `VFXExplorer_data` and any other file in the folder stay as they are.
+- The previous version is kept in `VFXExplorer_data\update\previous`. If a file is locked, the copy fails or the new version doesn't start, the previous version is put back.
+- A workspace saved without its layout no longer stops the window from opening.
+- Versions before 0.67.0 don't have the updater: update to 0.67.0 by hand once, and the next versions can be installed from the app.
+
+## 0.66.2
+
+- Quick access and Workspace Pins (File Explorer and VFX Library): only the entry of the current folder stays selected, in both directions.
+- VFX Library Workspace Pins: the arrow keys move through the pins again.
+- Clicking the empty area of Quick access or Workspace Pins makes the selected entry dimmer.
+- File Explorer trees: renaming a folder, or the name shown for a Quick access entry or pin, is done on the text itself (F2 or right click), like Quick access. No dialog.
+
+## 0.66.1
+
+- Image viewer: PhotoLiteFast is also found in a folder next to VFX Explorer's folder (for example `Portable\VFXExplorer` and `Portable\PhotoLiteFast`), not only inside it. VFX Explorer's own folder still comes first.
+
+## 0.66.0
+
+- File Explorer folder trees: Rename… (right click or F2) renames the folder. A pane that was inside it follows it to the new name.
+- Windows-style tree: F2 on a Quick access entry or a Workspace Pin changes the name shown there (like Rename here…).
+- VFX Library Workspace Pins: the pin you click stays selected, so F2 renames it.
+
+## 0.65.9
+
+- The folder trees on the left update when you create, delete or rename a folder (also from another program, once the folder is listed again). This applies to the File Explorer tree, the Windows-style tree, Mini tree, Bonsai and the VFX Library tree. It doesn't read the disk again.
+
+## 0.65.8
+
+- Middle click on Quick access, Workspace Pins or a folder tree opens that folder in a new tab. In the VFX Library it opens in the pane below the viewer. On a file pin it opens the file's folder.
+
+## 0.65.7
+
+- Pipeline dropdowns work again from This PC and any folder outside the pipeline: the project list was cleared before it finished loading.
+
+## 0.65.6
+
+- Fixed the app closing while searching with the filter pills on (VFX Library and File Explorer): a search thread could be released while it was still finishing.
+- Searching with row numbers on no longer freezes the window for seconds: the list header style was rebuilt for every batch of results.
+- At the end of a search the results are sorted once instead of twice.
+- No error on closing the app while thumbnails are still loading.
+
+## 0.65.5
+
+- Status bar: shows only the file name (the full path is in the tooltip), with a divider, in a narrower space like before.
+
+## 0.65.4
+
+- Status bar: more room for the path, a gap before the icon size slider, and the shortened path no longer shows a letter cut in half (Windows display scaling).
+
+## 0.65.3
+
+- Status bar: a long path or message is shortened with «…» (full text in the tooltip) instead of overlapping the icon size slider and the view buttons.
 
 ## 0.65.2
 

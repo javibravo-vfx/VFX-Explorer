@@ -25,7 +25,7 @@ except Exception:  # pragma: no cover
 
 from .core import IS_WIN, VIDEO_EXTS, find_tool, net_root
 
-# Keep PDF capability detection cheap; load the native library on the first PDF.
+# Load the native PDF library only on the first PDF request.
 try:
     HAS_PDF = importlib.util.find_spec("pypdfium2") is not None
 except (ImportError, ValueError):
@@ -36,7 +36,6 @@ _PDF_LOCK = threading.Lock()     # pdfium no es thread-safe
 
 
 def _load_pdf_locked():
-    """Called under _PDF_LOCK; a missing/broken DLL is not retried per PDF."""
     global _pdfium, HAS_PDF, _PDF_IMPORT_TRIED
     if not _PDF_IMPORT_TRIED:
         _PDF_IMPORT_TRIED = True
@@ -723,7 +722,10 @@ class VideoScrubTask(QRunnable):
                         img.convertToFormat(QImage.Format_RGB32).save(ck, "JPG", 85)
         except Exception:
             img = QImage()
-        self.signals.done.emit(self.key, img, self.epoch)
+        try:
+            self.signals.done.emit(self.key, img, self.epoch)
+        except RuntimeError:                  # la app se está cerrando: ya no hay a quién avisar
+            pass
 
 
 class ThumbManager(QObject):

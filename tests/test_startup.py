@@ -70,5 +70,32 @@ class StartupTests(unittest.TestCase):
                     self.assertIn("second", startup_trace.stack_report())
 
 
+    def test_hover_box_is_lazy_and_hands_off_first_event(self):
+        from PySide6.QtCore import QEvent, QPointF, Qt
+        from PySide6.QtGui import QMouseEvent
+        from PySide6.QtWidgets import QApplication, QMainWindow, QListView
+        from vfxexplorer import hoverbox
+        app = QApplication.instance() or QApplication([])
+        window = QMainWindow()
+        window.cfg = {"hover_box": False}
+        view = QListView(window)
+        proxy = hoverbox.LazyHoverBox(window)
+        proxy.attach(view)
+        evt = QMouseEvent(QEvent.MouseMove, QPointF(2, 2), QPointF(2, 2),
+                          Qt.NoButton, Qt.NoButton, Qt.NoModifier)
+        with patch.object(hoverbox, "HoverBox") as create:
+            proxy.hide_box()
+            proxy.eventFilter(view.viewport(), evt)
+            create.assert_not_called()
+            window.cfg["hover_box"] = True
+            proxy.eventFilter(view.viewport(), evt)
+            create.assert_called_once_with(window)
+            create.return_value.attach.assert_called_once_with(view)
+            create.return_value._event.assert_called_once_with(view.viewport(), evt)
+            proxy.hide_box()
+            create.return_value.hide_box.assert_called_once_with(keep_timer=False)
+        window.close()
+
+
 if __name__ == "__main__":
     unittest.main()
