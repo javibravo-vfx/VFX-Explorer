@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.67.1
+
+- New app icon: two folders, the front one with a blue viewfinder and a play button, the back one with the blue drawer peeking out under a soft shadow. Same drawing for the window, the taskbar and `VFXExplorer.exe`.
+- `scripts/make_app_icon.py` regenerates `assets/icon.ico` (16–256 px, each size drawn on its own) and `assets/icon.png` from the code.
+
 ## 0.67.0
 
 - Auto update: "Check for updates…" and "Check for updates automatically" (off by default) in the ••• menu.
