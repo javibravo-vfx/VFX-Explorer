@@ -2,7 +2,7 @@
 
 ## 0.67.2-startup-beta5
 
-- Cold start: the VFX Library filter bar used two characters that Segoe UI does not have (fullwidth «＋» and «✕»), which made Qt search other system fonts while building the window (0.24–0.38 s on a cold boot). Now «+» and «× Clear». A Windows test fails if any text of the startup window falls outside the UI font.
+- Cold start: the VFX Library filter bar used two characters that Segoe UI does not have (fullwidth «＋» and «✕»), which made Qt search other system fonts while building the window (0.24–0.38 s on a cold boot). Now «+» and «× Clear». --startup-timing logs any startup-window character outside the UI font, and Windows CI fails if there is one.
 
 ## 0.67.2-startup-beta4
 

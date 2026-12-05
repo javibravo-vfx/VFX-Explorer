@@ -116,6 +116,7 @@ jobs:
             if (-not (Test-Path "$env:TEMP\vfxexplorer_startup.log")) { throw "Missing startup log" }
             Get-Content "$env:TEMP\vfxexplorer_startup.log"
             if (-not (Select-String -Path "$env:TEMP\vfxexplorer_startup.log" -Pattern "^TOTAL until usable" -Quiet)) { throw "Incomplete startup log" }
+            if ($mode -eq "--startup-timing" -and -not (Select-String -Path "$env:TEMP\vfxexplorer_startup.log" -Pattern "^Glyphs outside UI font: none" -Quiet)) { throw "Startup window uses characters outside the UI font (slow font fallback on a cold start)" }
           }
 
       - name: Startup A/B vs latest main release (same runner, unprofiled)

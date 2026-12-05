@@ -287,6 +287,13 @@ def main():
             with open(os.path.join(tempfile.gettempdir(), "vfxexplorer_startup.log"), "a", encoding="utf-8") as f:
                 from vfxexplorer.startup_trace import stack_report
                 f.write("\n" + out.getvalue() + "\n" + stack_report())
+                try:
+                    from vfxexplorer.startup_boost import missing_glyphs
+                    miss = missing_glyphs(w)
+                    f.write("\nGlyphs outside UI font: " + ("none" if not miss else
+                            "; ".join(f"{k} ({v})" for k, v in miss.items())) + "\n")
+                except Exception as e:
+                    f.write(f"\nGlyphs outside UI font: check failed ({e})\n")
         if measure:
             QTimer.singleShot(300, w.close)
         elif crashlog:                            # ventana trabada > 3 s: pila de todos los hilos en freeze.log

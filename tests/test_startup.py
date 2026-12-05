@@ -129,39 +129,15 @@ class StartupTests(unittest.TestCase):
         self.assertEqual(sb.warm_ui_font(), sb.pick_ui_font())
         self.assertEqual(sb.ui_font(), sb.pick_ui_font())
 
-    def test_startup_window_text_is_in_ui_font(self):
-        """Un carácter que la fuente no tiene obliga a Qt a buscar en otras fuentes (lento en frío)."""
-        import sys
-        if sys.platform != "win32":
-            self.skipTest("Segoe UI only on Windows")
-        from PySide6.QtGui import QFont, QFontMetrics
-        from PySide6.QtWidgets import (QApplication, QWidget, QLabel, QAbstractButton, QTabBar, QLineEdit,
-                                       QGroupBox, QComboBox)
-        app = QApplication.instance() or QApplication([])
-        from vfxexplorer.widgets import apply_dark, ui_font
-        apply_dark(app)
-        from vfxexplorer.mainwindow import MainWindow
-        w = MainWindow()
-        fm = QFontMetrics(QFont(ui_font() or "Segoe UI", 9))
-        missing = {}
-        for c in w.findChildren(QWidget):
-            texts = []
-            if isinstance(c, (QLabel, QAbstractButton)):
-                texts.append(c.text())
-            if isinstance(c, QTabBar):
-                texts += [c.tabText(i) for i in range(c.count())]
-            if isinstance(c, QLineEdit):
-                texts += [c.placeholderText(), c.text()]
-            if isinstance(c, QGroupBox):
-                texts.append(c.title())
-            if isinstance(c, QComboBox):
-                texts += [c.itemText(i) for i in range(c.count())]
-            for t in texts:
-                for ch in t or "":
-                    if ord(ch) > 0x7e and not ch.isspace() and not fm.inFontUcs4(ord(ch)):
-                        missing.setdefault(f"U+{ord(ch):04X} {ch}", f"{type(c).__name__} {t[:30]!r}")
-        w.close()
-        self.assertEqual(missing, {})
+    def test_missing_glyphs_reports_widget_text(self):
+        from PySide6.QtWidgets import QApplication, QWidget, QToolButton, QHBoxLayout
+        from vfxexplorer import startup_boost as sb
+        QApplication.instance() or QApplication([])
+        w = QWidget()
+        QHBoxLayout(w).addWidget(QToolButton(text="+ \uff0b"))
+        found = sb.missing_glyphs(w, has=lambda ch: ch != "\uff0b")
+        self.assertEqual(list(found), ["U+FF0B \uff0b"])
+        self.assertEqual(sb.missing_glyphs(w, has=lambda ch: True), {})
 
 
 if __name__ == "__main__":

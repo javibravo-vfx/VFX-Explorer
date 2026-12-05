@@ -138,3 +138,31 @@ def warm_ui_font():
         f.setBold(bold)
         QFontMetrics(f).horizontalAdvance("VFX Explorer 0123")
     return fam
+
+
+def missing_glyphs(window, has=None):
+    """Caracteres de los textos de la ventana que la fuente de la interfaz no tiene ({"U+XXXX c": dónde}).
+    Cada uno obliga a Qt a buscar en otras fuentes (lento en frío). has(ch): para probar sin fuentes reales."""
+    from PySide6.QtWidgets import QWidget, QLabel, QAbstractButton, QTabBar, QLineEdit, QGroupBox, QComboBox
+    if has is None:
+        from PySide6.QtGui import QFont, QFontMetrics
+        fm = QFontMetrics(QFont(ui_font() or "Segoe UI", 9))
+        has = lambda ch: fm.inFontUcs4(ord(ch))
+    out = {}
+    for c in [window] + window.findChildren(QWidget):
+        texts = []
+        if isinstance(c, (QLabel, QAbstractButton)):
+            texts.append(c.text())
+        if isinstance(c, QTabBar):
+            texts += [c.tabText(i) for i in range(c.count())]
+        if isinstance(c, QLineEdit):
+            texts += [c.placeholderText(), c.text()]
+        if isinstance(c, QGroupBox):
+            texts.append(c.title())
+        if isinstance(c, QComboBox):
+            texts += [c.itemText(i) for i in range(c.count())]
+        for t in texts:
+            for ch in t or "":
+                if ord(ch) > 0x7e and not ch.isspace() and not has(ch):
+                    out.setdefault(f"U+{ord(ch):04X} {ch}", f"{type(c).__name__} {t[:30]!r}")
+    return out
