@@ -21,6 +21,7 @@ from .core import (safe_isdir, reachable, net_root, net_offline_roots, AUDIO_EXT
 from .library import Library, dir_target
 from .pipeline import Pipeline
 from .imaging import ThumbManager, InfoTask, Signals, init_formats
+from .startup_boost import MONO_CSS
 from .widgets import Icons, TAG_COLORS, TagDialog, RenameDialog, SettingsDialog, ACCENT
 from .pane import FilePane
 from .colors import ColorEngine, COLOR_MODES, DEFAULT_NAME_RULES
@@ -832,7 +833,7 @@ class MainWindow(QMainWindow):
         self.text_view.setLineWrapMode(QPlainTextEdit.NoWrap)
         self.text_view.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
         self.text_view.setStyleSheet("QPlainTextEdit{background:#141414; border:1px solid #2a2a2a; border-radius:4px;"
-                                     "font-family:Consolas,'Cascadia Mono','DejaVu Sans Mono',monospace;"
+                                     + MONO_CSS +
                                      "font-size:9.5pt; color:#d6d6d6; padding:4px;}")
         self.text_title.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.text_meta = QLabel()

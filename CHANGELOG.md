@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.67.2-startup-beta7
+
+- Cold start: the monospaced text (library viewer counter, text preview, hover, rule editor, hash dialog) uses Cascadia Mono shipped with the app (SIL OFL, licenses/CascadiaMono) instead of the system Consolas, which cost ~0.4 s on a cold boot. Practically the same look; the zero has a dot instead of a slash.
+
 ## 0.67.2-startup-beta6
 
 - Cold start: the monospaced font (Consolas, used by the library viewer label, hover and console) is loaded right after the UI font, while the background thread is still reading the NumPy/OpenImageIO libraries, instead of while building the VFX Library page (~0.4 s on a cold boot). Own line in startup.log.

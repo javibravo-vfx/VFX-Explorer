@@ -4,6 +4,7 @@ color picker) y texto (el formato de siempre). Los dos editan lo mismo y se guar
 
 from PySide6.QtCore import Qt, QEvent, QRectF, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+from .startup_boost import MONO_CSS
 from PySide6.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QToolButton, QLabel, QComboBox, QCheckBox,
                                QPlainTextEdit, QStackedWidget, QScrollArea, QPushButton, QColorDialog, QMenu,
                                QButtonGroup, QFrame, QSizePolicy)
@@ -294,7 +295,7 @@ class RuleEditor(QWidget):
         if text_font is not None:
             self.edit.setFont(text_font)
         else:
-            self.edit.setStyleSheet("font-family:Consolas,monospace; font-size:9pt;")
+            self.edit.setStyleSheet(MONO_CSS + " font-size:9pt;")
         self.stack.addWidget(self.edit)
         v.addWidget(self.stack, 1)
         bot = QHBoxLayout()

@@ -103,6 +103,15 @@ def main():
         missing.append("Python")
     rows.append(("Python", sys.version.split()[0], "PSF-2.0", "https://www.python.org/downloads/source/", "Python"))
 
+    font_lic = os.path.join(ROOT, "assets", "fonts", "CascadiaMono-OFL.txt")
+    if os.path.isfile(font_lic):
+        os.makedirs(os.path.join(out, "CascadiaMono"), exist_ok=True)
+        shutil.copyfile(font_lic, os.path.join(out, "CascadiaMono", "OFL.txt"))
+    else:
+        missing.append("CascadiaMono")
+    rows.append(("Cascadia Mono (font, _internal/assets/fonts)", "2407.24", "OFL-1.1",
+                 "https://github.com/microsoft/cascadia-code", "CascadiaMono"))
+
     fv = a.ffmpeg_version.split()
     if len(fv) >= 3 and fv[0].lower() == "ffmpeg" and fv[1] == "version":
         a.ffmpeg_version = fv[2]                         # «ffmpeg version n8.1.3-… Copyright…» → n8.1.3-…

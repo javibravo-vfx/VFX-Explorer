@@ -129,6 +129,9 @@ class StartupTests(unittest.TestCase):
         self.assertEqual(sb.warm_ui_font(), sb.pick_ui_font())
         self.assertEqual(sb.ui_font(), sb.pick_ui_font())
         sb.warm_mono_font()
+        self.assertEqual(sb.register_mono_font(), "Cascadia Mono")
+        from PySide6.QtGui import QFontInfo
+        self.assertEqual(QFontInfo(sb.mono_qfont(9)).family(), "Cascadia Mono")
 
     def test_missing_glyphs_reports_widget_text(self):
         from PySide6.QtWidgets import QApplication, QWidget, QToolButton, QHBoxLayout

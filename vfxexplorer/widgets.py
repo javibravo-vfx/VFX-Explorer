@@ -2049,7 +2049,7 @@ class SettingsDialog(QDialog):
                             "next to the dual pane buttons."))
         cfv = cfg["color_filters"]
         self.cfilters = RuleEditor(DEFAULT_COLOR_FILTERS if cfv is None else cfv, DEFAULT_COLOR_FILTERS, filters=True,
-                                   mode=cfg["cfilters_editor_mode"] or "visual", text_font=QFont("Consolas", 9))
+                                   mode=cfg["cfilters_editor_mode"] or "visual", text_font=mono_qfont(9))
         self.cfilters.setMinimumHeight(320)
         fl.addRow("Rules:", self.cfilters)
         fl.addRow("", _hint("Text mode, one rule per line:  pattern = text color   ·   pattern = text color, background\n"
@@ -2221,7 +2221,7 @@ class SettingsDialog(QDialog):
 # Tema
 # ----------------------------------------------------------------------------
 
-from .startup_boost import WIN11_FONT, UI_FONTS, pick_ui_font, ui_font  # noqa: E402,F401
+from .startup_boost import WIN11_FONT, UI_FONTS, pick_ui_font, ui_font, mono_qfont  # noqa: E402,F401
 
 
 def apply_dark(app, mark=None):
