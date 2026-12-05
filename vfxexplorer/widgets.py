@@ -662,7 +662,7 @@ class Icons:
         return self._c[key]
 
     def app_icon(self):
-        """Ícono de la app: dos carpetas amarillas, visor y play azules, cajón azul atrás (= assets/icon.ico)."""
+        """Ícono de la app: marco y cruz amarillos, esquinas de visor celestes (= assets/icon.ico)."""
         icon = QIcon()
         for S in (16, 24, 32, 48, 64, 128, 256):
             icon.addPixmap(app_icon_pixmap(S))
@@ -673,82 +673,36 @@ class Icons:
 # Delegate de la grilla
 # ----------------------------------------------------------------------------
 
-APP_ICON_BACK = "#d29400"                      # carpeta de atrás
-APP_ICON_FRONT_TAB = "#e0a000"                 # solapa de la carpeta de adelante
-APP_ICON_FRONT = "#ffcb45"                     # frente de la carpeta de adelante
-APP_ICON_BLUE = "#1e78d6"                      # visor, play y cajón
-APP_ICON_SHADOW = QColor(0, 0, 0, 115)         # sombra negra translúcida (45 %)
-
-
-def _app_icon_folder(dx=0.0, dy=0.0):
-    """Silueta de carpeta (solapa + frente redondeado) en el espacio de diseño de 100 unidades."""
-    tab = QPainterPath()
-    tab.moveTo(10, 26)
-    tab.arcTo(QRectF(10, 17, 18, 18), 180, -90)
-    tab.lineTo(35, 17)
-    tab.lineTo(41, 23)
-    tab.lineTo(81, 23)
-    tab.arcTo(QRectF(72, 23, 18, 18), 90, -90)
-    tab.lineTo(90, 59)
-    tab.lineTo(10, 59)
-    tab.closeSubpath()
-    body = QPainterPath()
-    body.addRoundedRect(QRectF(10, 28, 80, 58), 9, 9)
-    return tab.translated(dx, dy), body.translated(dx, dy)
+APP_ICON_GOLD = "#F4C443"                      # marco exterior y cruz
+APP_ICON_CYAN = "#16C8EC"                      # cuatro esquinas del visor
 
 
 def app_icon_pixmap(S):
-    """Dos carpetas: la de adelante con un visor (cuatro esquinas) y un play; la de atrás corrida abajo a la
-    izquierda, con un cajón azul que asoma debajo (centrado con el play) y la sombra de la de adelante encima,
-    recortada a la silueta de la de atrás. Ocupa casi todo el cuadro para que en la barra de tareas se vea grande."""
+    """Ícono de la app (logo 01B; = assets/icon.ico): marco redondeado y cruz amarillos, cuatro esquinas de visor
+    celestes, fondo transparente. Mismas formas que el SVG en un espacio de 100 unidades, dibujado a cada tamaño."""
     pm = QPixmap(S, S)
     pm.fill(Qt.transparent)
     p = QPainter(pm)
     p.setRenderHint(QPainter.Antialiasing)
-    k = S * .98 / 88.0                         # el dibujo mide 88 × 81 unidades (x 2–90, y 17–98)
-    p.translate(S / 2, S / 2)
-    p.scale(k, k)
-    p.translate(-46, -57.5)
-    bold = 1.35 if S <= 16 else 1.2 if S <= 24 else 1.0   # trazos un poco más gruesos en tamaños chicos
-
-    back_tab, back_body = _app_icon_folder(-8, 12)
-    back = back_tab.united(back_body)
-    p.fillPath(back, QColor(APP_ICON_BACK))
-    drawer = QPainterPath()                    # cajón del Explorador, en la carpeta de atrás
-    drawer.moveTo(34, 86)
-    drawer.lineTo(34, 72)
-    drawer.arcTo(QRectF(34, 66, 12, 12), 180, -90)
-    drawer.lineTo(76, 66)
-    drawer.arcTo(QRectF(70, 66, 12, 12), 90, -90)
-    drawer.lineTo(82, 86)
-    drawer.closeSubpath()
-    p.fillPath(drawer.translated(-8, 12), QColor(APP_ICON_BLUE))
-
-    sh_tab, sh_body = _app_icon_folder(-3.5, 4.5)
-    p.fillPath(sh_tab.united(sh_body).intersected(back), APP_ICON_SHADOW)
-
-    tab, body = _app_icon_folder()
-    p.fillPath(tab, QColor(APP_ICON_FRONT_TAB))
-    p.fillPath(body, QColor(APP_ICON_FRONT))
-
-    col = QColor(APP_ICON_BLUE)
-    p.setPen(QPen(col, 4.5 * bold, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.scale(S / 100.0, S / 100.0)
     p.setBrush(Qt.NoBrush)
-    for pts in (((18, 46), (18, 35), (29, 35)), ((71, 35), (82, 35), (82, 46)),
-                ((82, 68), (82, 79), (71, 79)), ((29, 79), (18, 79), (18, 68))):
+
+    def pen(color, width):
+        return QPen(QColor(color), width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+
+    p.setPen(pen(APP_ICON_GOLD, 6.6))
+    p.drawRoundedRect(QRectF(5, 5, 90, 90), 20, 20)
+    p.setPen(pen(APP_ICON_CYAN, 6.6))
+    for pts in (((22, 36), (22, 23), (35, 23)), ((65, 23), (78, 23), (78, 36)),
+                ((78, 64), (78, 77), (65, 77)), ((35, 77), (22, 77), (22, 64))):
         path = QPainterPath()
         path.moveTo(*pts[0])
         for pt in pts[1:]:
             path.lineTo(*pt)
         p.drawPath(path)
-    play = QPainterPath()
-    play.moveTo(44, 46)
-    play.lineTo(44, 68)
-    play.lineTo(63, 57)
-    play.closeSubpath()
-    p.setPen(QPen(col, 4.0 * bold, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-    p.setBrush(col)
-    p.drawPath(play)
+    p.setPen(pen(APP_ICON_GOLD, 5.8))
+    p.drawLine(QPointF(50, 41), QPointF(50, 59))
+    p.drawLine(QPointF(41, 50), QPointF(59, 50))
     p.end()
     return pm
 
