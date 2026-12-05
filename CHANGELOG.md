@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.67.2
+
+- New app logo (01B): gold rounded frame and cross with cyan viewer corners, transparent background. Same drawing for the window, the taskbar and `VFXExplorer.exe` (16–256 px).
+
 ## 0.67.1
 
 - New app icon: two folders, the front one with a blue viewfinder and a play button, the back one with the blue drawer peeking out under a soft shadow. Same drawing for the window, the taskbar and `VFXExplorer.exe`.
