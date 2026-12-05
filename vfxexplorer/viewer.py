@@ -19,6 +19,7 @@ from collections import OrderedDict
 
 from . import imaging
 from .core import VIDEO_EXTS, find_tool, human_size, IS_WIN
+from .startup_boost import style_on_first_show
 
 NO_WINDOW = 0x08000000 if IS_WIN else 0
 FPS_CHOICES = ["12", "23.976", "24", "25", "29.97", "30", "48", "50", "60"]
@@ -403,7 +404,8 @@ class Viewer(QWidget):
         bl.addWidget(self.slider, 1)
         self.lbl = QLabel("—")
         self.lbl.setMinimumWidth(130)
-        self.lbl.setStyleSheet("color:#c9ccd1; font-family:Consolas,monospace;")
+        self.lbl.setStyleSheet("color:#c9ccd1;")
+        style_on_first_show(self.lbl, "color:#c9ccd1; font-family:Consolas,monospace;")   # Consolas: no en el arranque
         bl.addWidget(self.lbl)
         self.layer_cb = QComboBox()
         self.layer_cb.setToolTip("EXR layer / AOV (beauty, alpha, depth, normals…)")

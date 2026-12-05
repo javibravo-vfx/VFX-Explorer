@@ -128,7 +128,30 @@ class StartupTests(unittest.TestCase):
         QApplication.instance() or QApplication([])
         self.assertEqual(sb.warm_ui_font(), sb.pick_ui_font())
         self.assertEqual(sb.ui_font(), sb.pick_ui_font())
-        sb.warm_mono_font()
+
+    def test_font_engine_args(self):
+        import sys
+        from unittest.mock import patch
+        from vfxexplorer import startup_boost as sb
+        with patch.object(sys, "platform", "win32"):
+            self.assertEqual(sb.font_engine_args(["x"], {}), ["-platform", "windows:fontengine=gdi"])
+            self.assertEqual(sb.font_engine_args(["x"], {"VFX_FONT_ENGINE": "directwrite"}), [])
+            self.assertEqual(sb.font_engine_args(["x"], {"QT_QPA_PLATFORM": "offscreen"}), [])
+            self.assertEqual(sb.font_engine_args(["x", "-platform", "windows"], {}), [])
+        with patch.object(sys, "platform", "linux"):
+            self.assertEqual(sb.font_engine_args(["x"], {}), [])
+
+    def test_style_on_first_show(self):
+        from PySide6.QtWidgets import QApplication, QLabel
+        from vfxexplorer import startup_boost as sb
+        QApplication.instance() or QApplication([])
+        lbl = QLabel("x")
+        sb.style_on_first_show(lbl, "color:red;")
+        self.assertEqual(lbl.styleSheet(), "")
+        lbl.show()
+        QApplication.processEvents()
+        self.assertEqual(lbl.styleSheet(), "color:red;")
+        lbl.close()
 
     def test_missing_glyphs_reports_widget_text(self):
         from PySide6.QtWidgets import QApplication, QWidget, QToolButton, QHBoxLayout

@@ -54,6 +54,7 @@ def _write_timing(extra_print=False):
             up = ctypes.windll.kernel32.GetTickCount64() / 1000.0
             lines.append(f"{'(system uptime)':28s} {up:6.0f} s")
             from vfxexplorer import startup_boost as sb
+            lines.append(f"{'(font engine)':28s} {getattr(sb, 'font_engine', '?')}")
             lines.append(f"{'(DLL prefetch)':28s} {sb.stats['files']} files, {sb.stats['bytes'] / 2**20:.0f} MB, "
                          f"{sb.stats['seconds']:.2f} s{'' if sb.stats['done'] else ' (still reading)'}")
         except Exception:
@@ -221,7 +222,12 @@ def main():
         import cProfile
         prof = cProfile.Profile()
         prof.enable()
-    app = QApplication(sys.argv)
+    qt_argv = list(sys.argv)
+    if startup_boost:
+        extra = startup_boost.font_engine_args(qt_argv)       # GDI en Windows (ver startup_boost)
+        startup_boost.font_engine = extra[-1].split("=")[-1] if extra else "qt default"
+        qt_argv += extra
+    app = QApplication(qt_argv)
     app.setApplicationName("VFX Explorer")
     _mark("QApplication")
     if startup_boost:
@@ -230,11 +236,6 @@ def main():
         except Exception:
             pass
         _mark("UI font")
-        try:
-            startup_boost.warm_mono_font()
-        except Exception:
-            pass
-        _mark("mono font (Consolas)")
     for mod in ("numpy", "OpenImageIO"):
         try:
             __import__(mod)

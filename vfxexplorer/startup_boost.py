@@ -180,3 +180,39 @@ def missing_glyphs(window, has=None):
                 if ord(ch) > 0x7e and not ch.isspace() and not has(ch):
                     out.setdefault(f"U+{ord(ch):04X} {ch}", f"{type(c).__name__} {t[:30]!r}")
     return out
+
+
+def font_engine_args(argv, environ=None):
+    """Argumentos extra para QApplication: en Windows, el motor de fuentes GDI. Con DirectWrite (el de Qt 6 por
+    defecto) la primera consulta de fuentes tras reiniciar costaba ~0,4 s; GDI usa el catálogo que Windows ya
+    tiene cargado para el escritorio. Se pasa como argumento (no variable de entorno) para que no lo hereden
+    ffmpeg ni otros programas. VFX_FONT_ENGINE=directwrite vuelve al de Qt; -platform o QT_QPA_PLATFORM mandan."""
+    env = os.environ if environ is None else environ
+    if sys.platform != "win32" or "-platform" in argv or env.get("QT_QPA_PLATFORM"):
+        return []
+    engine = (env.get("VFX_FONT_ENGINE") or "gdi").strip().lower()
+    if engine in ("", "directwrite", "default", "qt"):
+        return []
+    return ["-platform", f"windows:fontengine={engine}"]
+
+
+def style_on_first_show(widget, css):
+    """Aplica css cuando el widget se muestra por primera vez. Para estilos con otra fuente (Consolas):
+    armarlos al construir la ventana obligaba a cargar esa fuente en el arranque (~0,2 s en frío)."""
+    from PySide6.QtCore import QObject, QEvent
+
+    class _F(QObject):
+        def eventFilter(self, obj, ev):
+            if ev.type() == QEvent.Show:
+                obj.removeEventFilter(self)
+                obj.setStyleSheet(css)
+                self.deleteLater()
+            return False
+
+    f = _F(widget)
+    widget.installEventFilter(f)
+    if widget.isVisible():
+        widget.removeEventFilter(f)
+        widget.setStyleSheet(css)
+        f.deleteLater()
+    return f

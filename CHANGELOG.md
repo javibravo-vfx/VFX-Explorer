@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.67.2-startup-beta9
+
+- Cold start: Windows GDI font engine (passed to Qt as an argument, not inherited by ffmpeg or other programs). With Qt's default DirectWrite the first font lookup after a reboot cost ~0.4 s. VFX_FONT_ENGINE=directwrite goes back to it.
+- The Consolas style of the library viewer counter and the text preview is applied the first time they are shown, so the font is not loaded at startup (~0.2 s cold).
+- startup.log shows which font engine was used.
+
 ## 0.67.2-startup-beta8
 
 - Back to the system Consolas for monospaced text (beta7 reverted): the bundled Cascadia Mono only moved a one-time ~0.4 s Windows font-system cost to the UI font lookup instead of removing it.
