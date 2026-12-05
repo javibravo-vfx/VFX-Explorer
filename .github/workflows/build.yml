@@ -2,7 +2,7 @@ name: Build Windows
 
 on:
   push:
-    branches: [main, fast-startup-v2, fast-startup-beta11]
+    branches: [main, fast-startup-v2, fast-startup-beta11, fast-startup-beta12]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -121,7 +121,7 @@ jobs:
           }
 
       - name: Startup A/B vs stable 0.67.2 (same runner, unprofiled)
-        if: github.ref == 'refs/heads/fast-startup-v2' || github.ref == 'refs/heads/fast-startup-beta11' || github.event_name == 'workflow_dispatch'
+        if: github.ref == 'refs/heads/fast-startup-v2' || github.ref == 'refs/heads/fast-startup-beta11' || github.ref == 'refs/heads/fast-startup-beta12' || github.event_name == 'workflow_dispatch'
         shell: pwsh
         timeout-minutes: 10
         env:
@@ -180,48 +180,67 @@ jobs:
           foreach ($r in $rows) { $md += "| $($r.build) | $($r.first_launch) | $($r.median) | $($r.min) | $($r.wall_median) | $($r.runs) |`n" }
           $md | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
 
-      - name: Prefetch ON/OFF (same build, unprofiled)
-        if: github.ref == 'refs/heads/fast-startup-beta11' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+      - name: Prefetch strategies and font A/B (same build, unprofiled)
+        if: github.ref == 'refs/heads/fast-startup-beta12' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
         shell: pwsh
-        timeout-minutes: 5
+        timeout-minutes: 6
         run: |
           $ErrorActionPreference = "Stop"
           $exe = (Resolve-Path "dist\VFXExplorer\VFXExplorer.exe").Path
           $log = "$env:TEMP\vfxexplorer_startup.log"
-          function Measure-Prefetch([string]$mode, [string]$flag) {
+          $cases = @(
+            @{ strategy = "legacy"; engine = "gdi" },
+            @{ strategy = "priority"; engine = "gdi" },
+            @{ strategy = "selective"; engine = "gdi" },
+            @{ strategy = "off"; engine = "gdi" },
+            @{ strategy = "priority"; engine = "directwrite" },
+            @{ strategy = "selective"; engine = "directwrite" }
+          )
+          function Measure-Prefetch($case, [string]$flag) {
             Remove-Item $log -ErrorAction SilentlyContinue
-            $a = @($flag)
-            if ($mode -eq "off") { $a += "--startup-no-prefetch" }
+            $mode = $case.strategy
+            $env:VFX_FONT_ENGINE = $case.engine
+            $a = @($flag, "--startup-prefetch=$mode")
             $p = Start-Process -FilePath $exe -ArgumentList $a -Wait -PassThru
-            if ($p.ExitCode -ne 0) { throw "Startup $mode failed ($($p.ExitCode))" }
+            if ($p.ExitCode -ne 0) { throw "Startup $mode/$($case.engine) failed ($($p.ExitCode))" }
             $txt = Get-Content $log -Raw
-            if ($txt -notmatch "(?m)^\(DLL prefetch mode\)\s+$mode\s*$") { throw "Wrong mode: $mode" }
+            if ($txt -notmatch "(?m)^\(prefetch strategy\)\s+$mode\s*$") { throw "Wrong strategy: $mode" }
+            $expected = if ($case.engine -eq "directwrite") { "qt default" } else { "gdi" }
+            if ($txt -notmatch "(?m)^\(font engine\)\s+$expected\s*$") { throw "Wrong font: $expected" }
             if ($mode -eq "off" -and $txt -notmatch "(?m)^\(DLL prefetch\)\s+0 files, 0 MB, 0.00 s") { throw "Off mode read files" }
             if ($flag -eq "--startup-timing") {
               if ($txt -notmatch "DLL prefetch detail") { throw "Missing DLL diagnostic" }
+              if ($mode -in @("priority", "selective") -and $txt -notmatch '(?m)^Plan: .*first: .*openblas') { throw "OpenBLAS not first" }
+              if ($mode -eq "selective" -and $txt -match '(?m)^Plan: (\d+)/(\d+) candidates;') {
+                if ([int]$Matches[1] -ge [int]$Matches[2]) { throw "Selective did not reduce the plan" }
+              }
               Write-Host $txt
             }
             if ($txt -notmatch "TOTAL until usable\s+([\d.]+)") { throw "Incomplete startup log" }
             return [double]$Matches[1]
           }
-          # Detailed diagnostic verified for both modes; this does not count as a benchmark.
-          $null = Measure-Prefetch "on" "--startup-timing"
-          $null = Measure-Prefetch "off" "--startup-timing"
-          $runs = @()
-          foreach ($i in 1..5) {
-            $order = if ($i % 2) { "on", "off" } else { "off", "on" }
-            foreach ($mode in $order) {
-              $runs += [pscustomobject]@{ Mode = $mode; Seconds = (Measure-Prefetch $mode "--startup-measure") }
+          try {
+            foreach ($case in $cases) { $null = Measure-Prefetch $case "--startup-timing" }
+            $runs = @()
+            foreach ($i in 0..4) {
+              # Rotate the start order to avoid systematically favouring one mode.
+              foreach ($j in 0..5) {
+                $case = $cases[($i + $j) % $cases.Count]
+                $runs += [pscustomobject]@{ Mode = "$($case.strategy)/$($case.engine)"; Seconds = (Measure-Prefetch $case "--startup-measure") }
+              }
             }
+            $md = "### Prefetch strategies and font A/B (warm runner; not cold boot)`n`n| mode | median seconds | runs |`n|---|---|---|`n"
+            foreach ($case in $cases) {
+              $mode = "$($case.strategy)/$($case.engine)"
+              $times = @($runs | Where-Object Mode -eq $mode | Select-Object -ExpandProperty Seconds)
+              $sorted = @($times | Sort-Object)
+              $md += "| $mode | $($sorted[2]) | $($times -join ', ') |`n"
+            }
+            Write-Host $md
+            $md | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          } finally {
+            Remove-Item Env:VFX_FONT_ENGINE -ErrorAction SilentlyContinue
           }
-          $md = "### Prefetch ON/OFF (warm runner; not antivirus or cold-boot validation)`n`n| mode | median seconds | runs |`n|---|---|---|`n"
-          foreach ($mode in "on", "off") {
-            $times = @($runs | Where-Object Mode -eq $mode | Select-Object -ExpandProperty Seconds)
-            $sorted = @($times | Sort-Object)
-            $md += "| $mode | $($sorted[2]) | $($times -join ', ') |`n"
-          }
-          Write-Host $md
-          $md | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
 
       - name: NAS selftest del exe (OpenImageIO + procesos)
         timeout-minutes: 5

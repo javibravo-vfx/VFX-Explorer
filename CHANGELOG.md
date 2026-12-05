@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.67.2-startup-beta12
+
+- Experimental branch from beta11. Native-library prefetch now offers priority (OpenBLAS, NumPy core, OpenImageIO/EXR first), legacy (exact beta11 order), selective (only those candidate libraries) and off. All libraries remain packaged and imported normally; no change to thumbnail, NAS, decoding or UI code.
+- `--startup-prefetch=priority|legacy|selective|off` selects the strategy; the old `--startup-no-prefetch` still works. Default is priority for this experiment. Logs show the plan size and first file.
+- CI measures all four modes with GDI plus priority/selective with DirectWrite. Real antivirus and cold-boot tests still required before choosing defaults.
+
 ## 0.67.2-startup-beta11
 
 - Experimental branch from beta10: `--startup-no-prefetch` disables only the background read of native libraries for A/B tests. Default startup still prefetches, with no changes to imports, UI, NAS or image decoding.

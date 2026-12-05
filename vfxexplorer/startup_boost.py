@@ -74,20 +74,67 @@ def native_lib_files():
     return out
 
 
+PREFETCH_STRATEGIES = ("priority", "legacy", "selective", "off")
+
+
+def prefetch_strategy(argv):
+    """El orden es experimental; legacy reproduce beta11 y off desactiva sólo el prefetch."""
+    if "--startup-no-prefetch" in argv:
+        return "off"
+    for arg in argv:
+        if arg.startswith("--startup-prefetch="):
+            mode = arg.split("=", 1)[1].lower()
+            if mode in PREFETCH_STRATEGIES:
+                return mode
+    return "priority"
+
+
 def prefetch_enabled(argv):
-    """Desactivar solamente la lectura anticipada; nunca la importación real."""
-    return "--startup-no-prefetch" not in argv
+    return prefetch_strategy(argv) != "off"
+
+
+def _native_rank(path):
+    # Sólo nombres de archivos de la instalación, nunca un acceso al NAS.
+    name = os.path.basename(path).lower()
+    # En Windows OpenBLAS tiene un hash de versión en el nombre.
+    if "openblas" in name:
+        return 0
+    if "_multiarray_umath" in name:
+        return 1
+    if name.startswith("msvcp140") and "numpy.libs" in path.lower():
+        return 2
+    if name.removeprefix("lib").startswith("openimageio"):
+        return 3
+    if name.removeprefix("lib").startswith(("openexr", "imath", "iex", "ilmthread")):
+        return 4
+    return 5
+
+
+def select_prefetch_paths(paths, strategy):
+    """Orden estable: sólo se reordena/filtra la lectura, no la carga real de DLL."""
+    if strategy == "off":
+        return []
+    if strategy == "legacy":
+        return list(paths)
+    ranked = sorted(paths, key=_native_rank)
+    if strategy == "selective":
+        return [p for p in ranked if _native_rank(p) < 5]
+    return ranked
 
 
 # El hilo publica snapshots coherentes; nunca se espera al disco desde la UI.
 _prefetch_lock = threading.Lock()
 _prefetch_details = []
 _prefetch_current = None
+_prefetch_started = None
 
 
 def prefetch_snapshot():
     with _prefetch_lock:
-        return dict(stats), tuple(_prefetch_details), _prefetch_current
+        summary = dict(stats)
+        if not summary["done"] and _prefetch_started is not None:
+            summary["seconds"] = time.perf_counter() - _prefetch_started
+        return summary, tuple(_prefetch_details), _prefetch_current
 
 
 def _display_path(path):
@@ -100,7 +147,7 @@ def _display_path(path):
     return path
 
 
-def _read_all(paths=None, detailed=False):
+def _read_all(paths=None, detailed=False, strategy="priority"):
     global _prefetch_current
     t0 = time.perf_counter()
     try:
@@ -109,8 +156,13 @@ def _read_all(paths=None, detailed=False):
                 paths = native_lib_files()
             except Exception:
                 paths = []
+        candidates = list(paths)
+        paths = select_prefetch_paths(candidates, strategy)
         with _prefetch_lock:
             stats["discovery_seconds"] = time.perf_counter() - t0
+            stats["candidates"] = len(candidates)
+            stats["planned"] = len(paths)
+            stats["first_path"] = _display_path(paths[0]) if paths else "-"
         buf = bytearray(4 << 20)
         view = memoryview(buf)
         for p in paths:
@@ -172,17 +224,21 @@ def _read_all(paths=None, detailed=False):
             _prefetch_current = None
 
 
-def prefetch_native_libs(enabled=True, detailed=False, paths=None):
+def prefetch_native_libs(enabled=True, detailed=False, paths=None, strategy="priority"):
     """Arranca la lectura en un hilo daemon, o no realiza ninguna lectura anticipada."""
-    global _prefetch_current
+    global _prefetch_current, _prefetch_started
+    enabled = enabled and strategy != "off"
+    strategy = strategy if enabled else "off"
     with _prefetch_lock:
         stats.update(files=0, bytes=0, seconds=0.0, discovery_seconds=0.0,
-                     done=not enabled, enabled=enabled)
+                     done=not enabled, enabled=enabled, strategy=strategy,
+                     candidates=0, planned=0, first_path="-")
+        _prefetch_started = time.perf_counter() if enabled else None
         _prefetch_details.clear()
         _prefetch_current = None
     if not enabled:
         return None
-    t = threading.Thread(target=_read_all, args=(paths, detailed),
+    t = threading.Thread(target=_read_all, args=(paths, detailed, strategy),
                          name="prefetch-native-libs", daemon=True)
     t.start()
     return t
@@ -193,6 +249,8 @@ def prefetch_report(snapshot):
     summary, details, current = snapshot
     lines = ["DLL prefetch detail (ms; wall-clock stat/open/read, not loader or AV-exclusive time)",
              f"Discovery: {summary.get('discovery_seconds', 0) * 1000:.1f} ms",
+             f"Plan: {summary.get('planned', 0)}/{summary.get('candidates', 0)} candidates; "
+             f"first: {summary.get('first_path', '-')}",
              "      KiB     stat     open     read  status / package path"]
     for path, n, stat_s, open_s, read_s, status in sorted(
             details, key=lambda item: sum(item[2:5]), reverse=True):

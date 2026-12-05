@@ -58,6 +58,7 @@ def _write_timing(extra_print=False):
             snapshot = sb.prefetch_snapshot()
             stats = snapshot[0]
             lines.append(f"{'(DLL prefetch mode)':28s} {'on' if stats['enabled'] else 'off'}")
+            lines.append(f"{'(prefetch strategy)':28s} {stats.get('strategy', 'priority')}")
             lines.append(f"{'(DLL prefetch)':28s} {stats['files']} files, {stats['bytes'] / 2**20:.0f} MB, "
                          f"{stats['seconds']:.2f} s{'' if stats['done'] else ' (still reading)'}")
             if "--startup-timing" in sys.argv:
@@ -215,7 +216,7 @@ def main():
     try:                                          # leer las DLL de NumPy/OpenImageIO en paralelo (ver startup_boost)
         from vfxexplorer import startup_boost
         startup_boost.prefetch_native_libs(
-            enabled=startup_boost.prefetch_enabled(sys.argv),
+            strategy=startup_boost.prefetch_strategy(sys.argv),
             detailed="--startup-timing" in sys.argv)
     except Exception:
         startup_boost = None
