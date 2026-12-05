@@ -47,7 +47,7 @@ def _write_timing(extra_print=False):
         prev = t
     total = (_MARKS[-1][1] - _T0 if _MARKS else 0) + (_AGE0 or 0)
     lines.append(f"{'TOTAL until usable':28s} {total:6.2f} s")
-    if "--startup-timing" in sys.argv and sys.platform == "win32":
+    if extra_print and sys.platform == "win32":
         try:                                      # confirma si fue un arranque en frío (recién reiniciado)
             import ctypes
             ctypes.windll.kernel32.GetTickCount64.restype = ctypes.c_ulonglong
@@ -55,8 +55,13 @@ def _write_timing(extra_print=False):
             lines.append(f"{'(system uptime)':28s} {up:6.0f} s")
             from vfxexplorer import startup_boost as sb
             lines.append(f"{'(font engine)':28s} {getattr(sb, 'font_engine', '?')}")
-            lines.append(f"{'(DLL prefetch)':28s} {sb.stats['files']} files, {sb.stats['bytes'] / 2**20:.0f} MB, "
-                         f"{sb.stats['seconds']:.2f} s{'' if sb.stats['done'] else ' (still reading)'}")
+            snapshot = sb.prefetch_snapshot()
+            stats = snapshot[0]
+            lines.append(f"{'(DLL prefetch mode)':28s} {'on' if stats['enabled'] else 'off'}")
+            lines.append(f"{'(DLL prefetch)':28s} {stats['files']} files, {stats['bytes'] / 2**20:.0f} MB, "
+                         f"{stats['seconds']:.2f} s{'' if stats['done'] else ' (still reading)'}")
+            if "--startup-timing" in sys.argv:
+                lines.append("\n" + sb.prefetch_report(snapshot))
         except Exception:
             pass
     txt = "\n".join(lines)
@@ -209,7 +214,9 @@ def main():
         crashlog = None
     try:                                          # leer las DLL de NumPy/OpenImageIO en paralelo (ver startup_boost)
         from vfxexplorer import startup_boost
-        startup_boost.prefetch_native_libs()
+        startup_boost.prefetch_native_libs(
+            enabled=startup_boost.prefetch_enabled(sys.argv),
+            detailed="--startup-timing" in sys.argv)
     except Exception:
         startup_boost = None
     from PySide6.QtWidgets import QApplication

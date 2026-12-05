@@ -23,7 +23,7 @@ _ROOT_HINTS = ("openblas", "openimageio", "oiio", "openexr", "imath", "opencolor
 _EXT = (".pyd", ".dll", ".so")
 _MIN_BYTES = 64 * 1024
 
-stats = {"files": 0, "bytes": 0, "seconds": 0.0, "done": False}
+stats = {"files": 0, "bytes": 0, "seconds": 0.0, "done": False, "enabled": True, "discovery_seconds": 0.0}
 _font = None
 _font_done = False
 
@@ -74,39 +74,139 @@ def native_lib_files():
     return out
 
 
-def _read_all(paths=None):
-    t0 = time.perf_counter()
-    if paths is None:
+def prefetch_enabled(argv):
+    """Desactivar solamente la lectura anticipada; nunca la importación real."""
+    return "--startup-no-prefetch" not in argv
+
+
+# El hilo publica snapshots coherentes; nunca se espera al disco desde la UI.
+_prefetch_lock = threading.Lock()
+_prefetch_details = []
+_prefetch_current = None
+
+
+def prefetch_snapshot():
+    with _prefetch_lock:
+        return dict(stats), tuple(_prefetch_details), _prefetch_current
+
+
+def _display_path(path):
+    base = _base()
+    if base:
         try:
-            paths = native_lib_files()            # también en el hilo: listar carpetas en frío tarda
-        except Exception:
-            paths = []
-    buf = bytearray(4 << 20)
-    view = memoryview(buf)
-    for p in paths:
-        try:
-            if os.path.getsize(p) < _MIN_BYTES:
-                continue
-            with open(p, "rb", buffering=0) as f:
-                n = 0
-                while True:
-                    k = f.readinto(view)          # suelta el GIL mientras lee
-                    if not k:
-                        break
-                    n += k
-            stats["files"] += 1
-            stats["bytes"] += n
-        except OSError:
+            return os.path.relpath(path, base)
+        except ValueError:
             pass
-    stats["seconds"] = time.perf_counter() - t0
-    stats["done"] = True
+    return path
 
 
-def prefetch_native_libs():
-    """Arranca la lectura en un hilo de fondo (daemon). Devuelve el hilo."""
-    t = threading.Thread(target=_read_all, name="prefetch-native-libs", daemon=True)
+def _read_all(paths=None, detailed=False):
+    global _prefetch_current
+    t0 = time.perf_counter()
+    try:
+        if paths is None:
+            try:
+                paths = native_lib_files()
+            except Exception:
+                paths = []
+        with _prefetch_lock:
+            stats["discovery_seconds"] = time.perf_counter() - t0
+        buf = bytearray(4 << 20)
+        view = memoryview(buf)
+        for p in paths:
+            n, stat_s, open_s, read_s = 0, 0.0, 0.0, 0.0
+            status = "ok"
+            phase = "stat"
+            started = time.perf_counter()
+            label = _display_path(p) if detailed else ""
+            try:
+                if detailed:
+                    with _prefetch_lock:
+                        _prefetch_current = (label, phase, started)
+                size = os.path.getsize(p)
+                stat_s = time.perf_counter() - started
+                if size < _MIN_BYTES:
+                    status = "small/skip"
+                    continue
+                phase = "open"
+                started = time.perf_counter()
+                if detailed:
+                    with _prefetch_lock:
+                        _prefetch_current = (label, phase, started)
+                with open(p, "rb", buffering=0) as f:
+                    open_s = time.perf_counter() - started
+                    phase = "read"
+                    started = time.perf_counter()
+                    if detailed:
+                        with _prefetch_lock:
+                            _prefetch_current = (label, phase, started)
+                    while True:
+                        k = f.readinto(view)
+                        if not k:
+                            break
+                        n += k
+                        if detailed:
+                            read_s = time.perf_counter() - started
+                read_s = time.perf_counter() - started
+                with _prefetch_lock:
+                    stats["files"] += 1
+                    stats["bytes"] += n
+            except OSError as ex:
+                elapsed = time.perf_counter() - started
+                if phase == "stat":
+                    stat_s = elapsed
+                elif phase == "open":
+                    open_s = elapsed
+                else:
+                    read_s = elapsed
+                status = f"{phase}: {type(ex).__name__}"
+            finally:
+                if detailed:
+                    with _prefetch_lock:
+                        _prefetch_details.append((label, n, stat_s, open_s, read_s, status))
+                        _prefetch_current = None
+    finally:
+        with _prefetch_lock:
+            stats["seconds"] = time.perf_counter() - t0
+            stats["done"] = True
+            _prefetch_current = None
+
+
+def prefetch_native_libs(enabled=True, detailed=False, paths=None):
+    """Arranca la lectura en un hilo daemon, o no realiza ninguna lectura anticipada."""
+    global _prefetch_current
+    with _prefetch_lock:
+        stats.update(files=0, bytes=0, seconds=0.0, discovery_seconds=0.0,
+                     done=not enabled, enabled=enabled)
+        _prefetch_details.clear()
+        _prefetch_current = None
+    if not enabled:
+        return None
+    t = threading.Thread(target=_read_all, args=(paths, detailed),
+                         name="prefetch-native-libs", daemon=True)
     t.start()
     return t
+
+
+def prefetch_report(snapshot):
+    """Datos de lectura anticipada, no tiempos del cargador de DLL ni del antivirus."""
+    summary, details, current = snapshot
+    lines = ["DLL prefetch detail (ms; wall-clock stat/open/read, not loader or AV-exclusive time)",
+             f"Discovery: {summary.get('discovery_seconds', 0) * 1000:.1f} ms",
+             "      KiB     stat     open     read  status / package path"]
+    for path, n, stat_s, open_s, read_s, status in sorted(
+            details, key=lambda item: sum(item[2:5]), reverse=True):
+        lines.append(f"{n / 1024:9.1f} {stat_s * 1000:8.1f} {open_s * 1000:8.1f} "
+                     f"{read_s * 1000:8.1f}  {status} / {path}")
+    if current:
+        path, phase, started = current
+        lines.append(f"In progress at snapshot: {phase} / {path} "
+                     f"({(time.perf_counter() - started) * 1000:.1f} ms elapsed)")
+    if not summary.get("enabled", True):
+        lines.append("Disabled: no prefetch file discovery, stat, open or read.")
+    elif not summary["done"]:
+        lines.append("Partial: startup did not wait for the background thread.")
+    return "\n".join(lines)
 
 
 def pick_ui_font(candidates=UI_FONTS):

@@ -2,7 +2,7 @@ name: Build Windows
 
 on:
   push:
-    branches: [main, fast-startup-v2]
+    branches: [main, fast-startup-v2, fast-startup-beta11]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -47,7 +47,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           # cada prueba corta el paso si falla (pwsh solo mira el código de salida del último comando)
-          foreach ($t in "test_core", "test_fast_storage", "test_media_process", "test_media_transport", "test_viewer_nas", "test_search_stress", "test_selfupdate", "test_startup") {
+          foreach ($t in "test_core", "test_fast_storage", "test_media_process", "test_media_transport", "test_viewer_nas", "test_search_stress", "test_selfupdate", "test_startup", "test_startup_prefetch") {
             python "tests/$t.py"
             if ($LASTEXITCODE -ne 0) { throw "$t falló ($LASTEXITCODE)" }
           }
@@ -120,8 +120,8 @@ jobs:
             if ($mode -eq "--startup-timing" -and -not (Select-String -Path "$env:TEMP\vfxexplorer_startup.log" -Pattern "^Glyphs outside UI font: none" -Quiet)) { throw "Startup window uses characters outside the UI font (slow font fallback on a cold start)" }
           }
 
-      - name: Startup A/B vs latest main release (same runner, unprofiled)
-        if: github.ref == 'refs/heads/fast-startup-v2' || github.event_name == 'workflow_dispatch'
+      - name: Startup A/B vs stable 0.67.2 (same runner, unprofiled)
+        if: github.ref == 'refs/heads/fast-startup-v2' || github.ref == 'refs/heads/fast-startup-beta11' || github.event_name == 'workflow_dispatch'
         shell: pwsh
         timeout-minutes: 10
         env:
@@ -132,8 +132,8 @@ jobs:
           # Each run waits for VFXExplorer_data\startup.log (written at first paint / idle) and closes the app.
           $root = Join-Path $env:RUNNER_TEMP "ab"
           New-Item -ItemType Directory -Force "$root\beta" | Out-Null
-          gh release download v0.67.1 --repo "${{ github.repository }}" --pattern "*_Portable.zip" --dir $root
-          if ($LASTEXITCODE -ne 0) { throw "could not download v0.67.1" }
+          gh release download v0.67.2 --repo "${{ github.repository }}" --pattern "*_Portable.zip" --dir $root
+          if ($LASTEXITCODE -ne 0) { throw "could not download v0.67.2" }
           Expand-Archive (Get-ChildItem "$root\*_Portable.zip").FullName -DestinationPath "$root\main"
           Copy-Item -Recurse "dist\VFXExplorer" "$root\beta\VFXExplorer"
           Remove-Item -Recurse -Force "$root\beta\VFXExplorer\VFXExplorer_data" -ErrorAction SilentlyContinue
@@ -170,7 +170,7 @@ jobs:
           $rows = foreach ($k in "main", "beta") {
             $r = $runs | Where-Object build -eq $k
             $f = $first | Where-Object build -eq $k
-            [pscustomobject]@{ build = $(if ($k -eq "main") { "0.67.1" } else { "$env:VFX_VERSION" })
+            [pscustomobject]@{ build = $(if ($k -eq "main") { "0.67.2" } else { "$env:VFX_VERSION" })
               first_launch = $f.total; median = (Median $r.total); min = ($r.total | Measure-Object -Minimum).Minimum
               wall_median = [math]::Round((Median $r.wall), 3); runs = ($r.total -join " ") }
           }
@@ -178,6 +178,49 @@ jobs:
           foreach ($k in "main", "beta") { Write-Host "--- last $k startup.log"; ($runs | Where-Object build -eq $k | Select-Object -Last 1).log | Write-Host }
           $md = "### Startup A/B (s, TOTAL until usable; runner caches are warm, not a cold boot)`n`n| build | first launch | median | min | wall median | runs |`n|---|---|---|---|---|---|`n"
           foreach ($r in $rows) { $md += "| $($r.build) | $($r.first_launch) | $($r.median) | $($r.min) | $($r.wall_median) | $($r.runs) |`n" }
+          $md | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+
+      - name: Prefetch ON/OFF (same build, unprofiled)
+        if: github.ref == 'refs/heads/fast-startup-beta11' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = (Resolve-Path "dist\VFXExplorer\VFXExplorer.exe").Path
+          $log = "$env:TEMP\vfxexplorer_startup.log"
+          function Measure-Prefetch([string]$mode, [string]$flag) {
+            Remove-Item $log -ErrorAction SilentlyContinue
+            $a = @($flag)
+            if ($mode -eq "off") { $a += "--startup-no-prefetch" }
+            $p = Start-Process -FilePath $exe -ArgumentList $a -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Startup $mode failed ($($p.ExitCode))" }
+            $txt = Get-Content $log -Raw
+            if ($txt -notmatch "(?m)^\(DLL prefetch mode\)\s+$mode\s*$") { throw "Wrong mode: $mode" }
+            if ($mode -eq "off" -and $txt -notmatch "(?m)^\(DLL prefetch\)\s+0 files, 0 MB, 0.00 s") { throw "Off mode read files" }
+            if ($flag -eq "--startup-timing") {
+              if ($txt -notmatch "DLL prefetch detail") { throw "Missing DLL diagnostic" }
+              Write-Host $txt
+            }
+            if ($txt -notmatch "TOTAL until usable\s+([\d.]+)") { throw "Incomplete startup log" }
+            return [double]$Matches[1]
+          }
+          # Detailed diagnostic verified for both modes; this does not count as a benchmark.
+          $null = Measure-Prefetch "on" "--startup-timing"
+          $null = Measure-Prefetch "off" "--startup-timing"
+          $runs = @()
+          foreach ($i in 1..5) {
+            $order = if ($i % 2) { "on", "off" } else { "off", "on" }
+            foreach ($mode in $order) {
+              $runs += [pscustomobject]@{ Mode = $mode; Seconds = (Measure-Prefetch $mode "--startup-measure") }
+            }
+          }
+          $md = "### Prefetch ON/OFF (warm runner; not antivirus or cold-boot validation)`n`n| mode | median seconds | runs |`n|---|---|---|`n"
+          foreach ($mode in "on", "off") {
+            $times = @($runs | Where-Object Mode -eq $mode | Select-Object -ExpandProperty Seconds)
+            $sorted = @($times | Sort-Object)
+            $md += "| $mode | $($sorted[2]) | $($times -join ', ') |`n"
+          }
+          Write-Host $md
           $md | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
 
       - name: NAS selftest del exe (OpenImageIO + procesos)

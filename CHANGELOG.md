@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.67.2-startup-beta11
+
+- Experimental branch from beta10: `--startup-no-prefetch` disables only the background read of native libraries for A/B tests. Default startup still prefetches, with no changes to imports, UI, NAS or image decoding.
+- `--startup-timing` records per-file prefetch stat/open/read times, size, status and any pending operation without waiting for the thread. `--startup-measure` records the mode and uptime without a profiler. These times are not exclusive antivirus or DLL-loader times.
+- Windows CI exercises both modes and compares unprofiled warm startup; real cold antivirus A/B remains pending.
+
 ## 0.67.2-startup-beta10
 
 - Same startup work as beta9, updated with main: new app logo (01B).
