@@ -128,6 +128,7 @@ class StartupTests(unittest.TestCase):
         QApplication.instance() or QApplication([])
         self.assertEqual(sb.warm_ui_font(), sb.pick_ui_font())
         self.assertEqual(sb.ui_font(), sb.pick_ui_font())
+        sb.warm_mono_font()
 
     def test_missing_glyphs_reports_widget_text(self):
         from PySide6.QtWidgets import QApplication, QWidget, QToolButton, QHBoxLayout

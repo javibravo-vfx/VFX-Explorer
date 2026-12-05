@@ -140,6 +140,20 @@ def warm_ui_font():
     return fam
 
 
+MONO_FAMILIES = ("Consolas", "Cascadia Mono", "DejaVu Sans Mono", "monospace")
+
+
+def warm_mono_font():
+    """La fuente monoespaciada del visor/hover/consola (Consolas…): la primera fuente distinta de la interfaz
+    costaba ~0,4 s en frío al armar la ventana; acá se paga mientras el hilo de fondo todavía lee las DLL."""
+    from PySide6.QtGui import QFont, QFontMetrics
+    f = QFont()
+    f.setFamilies(list(MONO_FAMILIES))
+    for pt in (9, 8.5):
+        f.setPointSizeF(pt)
+        QFontMetrics(f).horizontalAdvance("\u2014 1920x1080 0123 EXR")
+
+
 def missing_glyphs(window, has=None):
     """Caracteres de los textos de la ventana que la fuente de la interfaz no tiene ({"U+XXXX c": dónde}).
     Cada uno obliga a Qt a buscar en otras fuentes (lento en frío). has(ch): para probar sin fuentes reales."""

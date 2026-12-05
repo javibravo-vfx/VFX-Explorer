@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.67.2-startup-beta6
+
+- Cold start: the monospaced font (Consolas, used by the library viewer label, hover and console) is loaded right after the UI font, while the background thread is still reading the NumPy/OpenImageIO libraries, instead of while building the VFX Library page (~0.4 s on a cold boot). Own line in startup.log.
+
 ## 0.67.2-startup-beta5
 
 - Cold start: the VFX Library filter bar used two characters that Segoe UI does not have (fullwidth «＋» and «✕»), which made Qt search other system fonts while building the window (0.24–0.38 s on a cold boot). Now «+» and «× Clear». --startup-timing logs any startup-window character outside the UI font, and Windows CI fails if there is one.

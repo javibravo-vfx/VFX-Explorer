@@ -230,6 +230,11 @@ def main():
         except Exception:
             pass
         _mark("UI font")
+        try:
+            startup_boost.warm_mono_font()
+        except Exception:
+            pass
+        _mark("mono font (Consolas)")
     for mod in ("numpy", "OpenImageIO"):
         try:
             __import__(mod)
