@@ -2069,6 +2069,23 @@ class SettingsDialog(QDialog):
         tabs.addTab(sw, "Shortcuts")
         self._shortcuts_tree = st
 
+        # --- Advanced
+        aw = QWidget()
+        al = QFormLayout(aw)
+        from .startup_boost import FONT_ENGINES
+        self.font_engine = QComboBox()
+        for key, label in FONT_ENGINES:
+            self.font_engine.addItem(label, key)
+        i = self.font_engine.findData((cfg["font_engine"] or "gdi").lower())
+        self.font_engine.setCurrentIndex(max(i, 0))
+        self.font_engine.setToolTip("How Windows draws the text of the app.\n"
+                                    "GDI: the classic engine that the desktop already has loaded; saves ~0.4 s on the "
+                                    "first start after rebooting. Color emoji show in black and white.\n"
+                                    "DirectWrite: Qt's default; color emoji.")
+        al.addRow("Text rendering:", self.font_engine)
+        al.addRow("", _hint("Takes effect the next time VFX Explorer starts. Windows only."))
+        tabs.addTab(aw, "Advanced")
+
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
@@ -2161,6 +2178,7 @@ class SettingsDialog(QDialog):
         cfg["system_icons"] = self.sysicons.isChecked()
         cfg["review_live"] = self.revlive.isChecked()
         cfg["ws_remember_selection"] = self.wssel.isChecked()
+        cfg["font_engine"] = self.font_engine.currentData()
         cfg["name_rules"] = self.rules.text()
         cfg["rules_editor_mode"] = self.rules.mode
         cfg["viewer_res"] = self.vres.currentData()

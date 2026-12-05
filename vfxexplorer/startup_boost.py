@@ -182,15 +182,31 @@ def missing_glyphs(window, has=None):
     return out
 
 
-def font_engine_args(argv, environ=None):
+FONT_ENGINES = (("gdi", "GDI — faster cold start (recommended)"),
+                ("directwrite", "DirectWrite — Qt's default"))
+
+
+def saved_font_engine():
+    """La opción de Settings › Advanced, leída de config.json antes de crear la app (sin Qt)."""
+    try:
+        import json
+        from .core import data_dir
+        with open(os.path.join(data_dir(), "config.json"), "r", encoding="utf-8") as f:
+            v = json.load(f).get("font_engine")
+        return v if isinstance(v, str) else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def font_engine_args(argv, environ=None, setting=None):
     """Argumentos extra para QApplication: en Windows, el motor de fuentes GDI. Con DirectWrite (el de Qt 6 por
     defecto) la primera consulta de fuentes tras reiniciar costaba ~0,4 s; GDI usa el catálogo que Windows ya
     tiene cargado para el escritorio. Se pasa como argumento (no variable de entorno) para que no lo hereden
-    ffmpeg ni otros programas. VFX_FONT_ENGINE=directwrite vuelve al de Qt; -platform o QT_QPA_PLATFORM mandan."""
+    ffmpeg ni otros programas. Orden: -platform o QT_QPA_PLATFORM > VFX_FONT_ENGINE > Settings › Advanced > gdi."""
     env = os.environ if environ is None else environ
     if sys.platform != "win32" or "-platform" in argv or env.get("QT_QPA_PLATFORM"):
         return []
-    engine = (env.get("VFX_FONT_ENGINE") or "gdi").strip().lower()
+    engine = (env.get("VFX_FONT_ENGINE") or setting or "gdi").strip().lower()
     if engine in ("", "directwrite", "default", "qt"):
         return []
     return ["-platform", f"windows:fontengine={engine}"]

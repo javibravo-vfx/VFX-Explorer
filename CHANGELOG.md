@@ -3,6 +3,7 @@
 ## 0.67.2-startup-beta10
 
 - Same startup work as beta9, updated with main: new app logo (01B).
+- Settings › Advanced › Text rendering: GDI (default, faster cold start) or DirectWrite (Qt's default). Takes effect on the next start.
 
 ## 0.67.2-startup-beta9
 

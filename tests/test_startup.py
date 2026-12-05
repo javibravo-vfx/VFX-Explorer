@@ -138,6 +138,9 @@ class StartupTests(unittest.TestCase):
             self.assertEqual(sb.font_engine_args(["x"], {"VFX_FONT_ENGINE": "directwrite"}), [])
             self.assertEqual(sb.font_engine_args(["x"], {"QT_QPA_PLATFORM": "offscreen"}), [])
             self.assertEqual(sb.font_engine_args(["x", "-platform", "windows"], {}), [])
+            self.assertEqual(sb.font_engine_args(["x"], {}, setting="directwrite"), [])
+            self.assertEqual(sb.font_engine_args(["x"], {"VFX_FONT_ENGINE": "gdi"}, setting="directwrite"),
+                             ["-platform", "windows:fontengine=gdi"])
         with patch.object(sys, "platform", "linux"):
             self.assertEqual(sb.font_engine_args(["x"], {}), [])
 

@@ -224,7 +224,7 @@ def main():
         prof.enable()
     qt_argv = list(sys.argv)
     if startup_boost:
-        extra = startup_boost.font_engine_args(qt_argv)       # GDI en Windows (ver startup_boost)
+        extra = startup_boost.font_engine_args(qt_argv, setting=startup_boost.saved_font_engine())   # GDI en Windows
         startup_boost.font_engine = extra[-1].split("=")[-1] if extra else "qt default"
         qt_argv += extra
     app = QApplication(qt_argv)
