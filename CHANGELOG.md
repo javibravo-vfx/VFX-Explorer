@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.67.2-startup-beta10
+
+- Same startup work as beta9, updated with main: new app logo (01B).
+
 ## 0.67.2-startup-beta9
 
 - Cold start: Windows GDI font engine (passed to Qt as an argument, not inherited by ffmpeg or other programs). With Qt's default DirectWrite the first font lookup after a reboot cost ~0.4 s. VFX_FONT_ENGINE=directwrite goes back to it.
