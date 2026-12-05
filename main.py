@@ -53,6 +53,9 @@ def _write_timing(extra_print=False):
             ctypes.windll.kernel32.GetTickCount64.restype = ctypes.c_ulonglong
             up = ctypes.windll.kernel32.GetTickCount64() / 1000.0
             lines.append(f"{'(system uptime)':28s} {up:6.0f} s")
+            from vfxexplorer import startup_boost as sb
+            lines.append(f"{'(DLL prefetch)':28s} {sb.stats['files']} files, {sb.stats['bytes'] / 2**20:.0f} MB, "
+                         f"{sb.stats['seconds']:.2f} s{'' if sb.stats['done'] else ' (still reading)'}")
         except Exception:
             pass
     txt = "\n".join(lines)
@@ -203,6 +206,11 @@ def main():
         crashlog.install(data_dir(), VERSION)
     except Exception:
         crashlog = None
+    try:                                          # leer las DLL de NumPy/OpenImageIO en paralelo (ver startup_boost)
+        from vfxexplorer import startup_boost
+        startup_boost.prefetch_native_libs()
+    except Exception:
+        startup_boost = None
     from PySide6.QtWidgets import QApplication
     from PySide6.QtCore import QTimer
     if crashlog:
@@ -216,6 +224,12 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("VFX Explorer")
     _mark("QApplication")
+    if startup_boost:
+        try:
+            startup_boost.warm_ui_font()
+        except Exception:
+            pass
+        _mark("UI font")
     for mod in ("numpy", "OpenImageIO"):
         try:
             __import__(mod)

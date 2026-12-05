@@ -106,6 +106,29 @@ class StartupTests(unittest.TestCase):
         self.assertEqual(widgets.pick_ui_font(), expected)
         self.assertIsNone(widgets.pick_ui_font(("VFX Explorer no such font 123",)))
 
+    def test_native_lib_prefetch_finds_numpy_and_only_reads(self):
+        import sys
+        from vfxexplorer import startup_boost as sb
+        files = sb.native_lib_files()
+        low = [f.lower() for f in files]
+        self.assertTrue(any("multiarray_umath" in f for f in low), files[:5])
+        self.assertTrue(any("openimageio" in f for f in low), files[:5])
+        first_oiio = next(i for i, f in enumerate(low) if "openimageio" in f)
+        self.assertTrue(all("openimageio" not in f for f in low[:first_oiio]))   # NumPy primero
+        before = set(sys.modules)
+        t = sb.prefetch_native_libs()
+        t.join(60)
+        self.assertTrue(sb.stats["done"])
+        self.assertGreater(sb.stats["bytes"], 1 << 20)
+        self.assertFalse({m for m in set(sys.modules) - before if m.split(".")[0] in ("numpy", "OpenImageIO")})
+
+    def test_warm_ui_font_matches_pick(self):
+        from PySide6.QtWidgets import QApplication
+        from vfxexplorer import startup_boost as sb
+        QApplication.instance() or QApplication([])
+        self.assertEqual(sb.warm_ui_font(), sb.pick_ui_font())
+        self.assertEqual(sb.ui_font(), sb.pick_ui_font())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.67.2-startup-beta4
+
+- Cold start: a background thread reads the NumPy/OpenImageIO native libraries from disk while Qt, the app and the fonts start, so their import no longer waits on the disk/antivirus. Read-only; nothing is loaded early.
+- The UI font (and its bold/small metrics) is resolved right after QApplication, overlapping that read, instead of during the theme and the first widgets.
+- --startup-timing also logs what the prefetch read.
+
 ## 0.67.2-startup-beta3
 
 - Diagnostics only: startup.log splits the theme step (style, font lookup, font, palette, stylesheet); --startup-timing profiles from QApplication to first paint (cumulative and self time) and logs system uptime to confirm a cold boot. No behavior change.

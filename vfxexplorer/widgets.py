@@ -2221,20 +2221,7 @@ class SettingsDialog(QDialog):
 # Tema
 # ----------------------------------------------------------------------------
 
-WIN11_FONT = "Segoe UI Variable Text"
-
-
-UI_FONTS = (WIN11_FONT, "Segoe UI Variable", "Segoe UI", "Inter", "Noto Sans")
-
-
-def pick_ui_font(candidates=UI_FONTS):
-    """La primera fuente instalada de la lista. Pregunta solo por esas familias: QFontDatabase.families()
-    carga todas las fuentes del sistema (lento en máquinas con muchas fuentes, típico en VFX/motion)."""
-    from PySide6.QtGui import QFont, QFontInfo
-    for fam in candidates:
-        if QFontInfo(QFont(fam, 9)).family().casefold() == fam.casefold():
-            return fam
-    return None
+from .startup_boost import WIN11_FONT, UI_FONTS, pick_ui_font, ui_font  # noqa: E402,F401
 
 
 def apply_dark(app, mark=None):
@@ -2243,7 +2230,7 @@ def apply_dark(app, mark=None):
     app.setStyle("Fusion")
     mark("theme: Fusion style")
     from PySide6.QtGui import QFont
-    fam = pick_ui_font()
+    fam = ui_font()                       # ya calculada en main (warm_ui_font) si se llamó
     mark("theme: find UI font")
     if fam:
         app.setFont(QFont(fam, 9))
