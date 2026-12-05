@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.67.2-startup-beta5
+
+- Cold start: the VFX Library filter bar used two characters that Segoe UI does not have (fullwidth «＋» and «✕»), which made Qt search other system fonts while building the window (0.24–0.38 s on a cold boot). Now «+» and «× Clear». A Windows test fails if any text of the startup window falls outside the UI font.
+
 ## 0.67.2-startup-beta4
 
 - Cold start: a background thread reads the NumPy/OpenImageIO native libraries from disk while Qt, the app and the fonts start, so their import no longer waits on the disk/antivirus. Read-only; nothing is loaded early.

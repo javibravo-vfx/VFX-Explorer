@@ -21,6 +21,7 @@ QToolButton#pillAdd, QToolButton#pillClear {
     background:transparent; color:#9d9d9d; border:none; border-radius:11px;
     padding:2px 8px; font-size:9pt; min-height:18px;
 }
+QToolButton#pillAdd { font-size:11pt; padding:0px 8px; }
 QToolButton#pillAdd:hover, QToolButton#pillClear:hover { color:#ffffff; background:#2d2d2d; }
 """
 
@@ -126,13 +127,13 @@ class QuickTagBar(QWidget):
             self.buttons.append(b)
         add = QToolButton()
         add.setObjectName("pillAdd")
-        add.setText("＋")
+        add.setText("+")              # no «＋»/«✕»: no están en Segoe UI y en frío Qt recorre otras fuentes
         add.setToolTip("Add a filter")
         add.clicked.connect(self.add)
         self.il.addWidget(add)
         self.clear_b = QToolButton()
         self.clear_b.setObjectName("pillClear")
-        self.clear_b.setText("✕ Clear")
+        self.clear_b.setText("× Clear")
         self.clear_b.setToolTip("Turn off all filters")
         self.clear_b.clicked.connect(self.clear)
         self.il.addWidget(self.clear_b)
