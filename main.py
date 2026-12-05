@@ -56,7 +56,6 @@ def _write_timing(extra_print=False):
             from vfxexplorer import startup_boost as sb
             lines.append(f"{'(DLL prefetch)':28s} {sb.stats['files']} files, {sb.stats['bytes'] / 2**20:.0f} MB, "
                          f"{sb.stats['seconds']:.2f} s{'' if sb.stats['done'] else ' (still reading)'}")
-            lines.append(f"{'(mono font)':28s} {sb.register_mono_font() or 'embedded font NOT loaded'}")
         except Exception:
             pass
     txt = "\n".join(lines)
@@ -235,7 +234,7 @@ def main():
             startup_boost.warm_mono_font()
         except Exception:
             pass
-        _mark("mono font (embedded)")
+        _mark("mono font (Consolas)")
     for mod in ("numpy", "OpenImageIO"):
         try:
             __import__(mod)

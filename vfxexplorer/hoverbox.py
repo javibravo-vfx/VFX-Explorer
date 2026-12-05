@@ -8,7 +8,6 @@ from PySide6.QtCore import Qt, QTimer, QEvent, QPoint, QObject
 from PySide6.QtGui import QCursor, QGuiApplication
 from PySide6.QtWidgets import QFrame, QVBoxLayout, QLabel, QApplication, QAbstractItemView
 
-from .startup_boost import MONO_CSS
 from .core import human_size, fmt_time, reachable
 from .models import ROLE_ENTRY
 
@@ -32,7 +31,7 @@ class HoverBox(QFrame):
         self.pic.setAlignment(Qt.AlignCenter)
         self.text = QLabel()
         self.text.setTextFormat(Qt.PlainText)
-        self.text.setStyleSheet(MONO_CSS + " font-size:8.5pt; color:#c8c8c8;")
+        self.text.setStyleSheet("font-family:Consolas,'Cascadia Mono',monospace; font-size:8.5pt; color:#c8c8c8;")
         self.text.setWordWrap(False)
         self.text.setAlignment(Qt.AlignLeft | Qt.AlignTop)
         self.cap = QLabel()

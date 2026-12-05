@@ -140,42 +140,18 @@ def warm_ui_font():
     return fam
 
 
-MONO_FONT = "Cascadia Mono"          # embebida (SIL OFL, assets/fonts): Consolas costaba ~0,4 s en frío
-MONO_FAMILIES = (MONO_FONT, "Consolas", "DejaVu Sans Mono", "monospace")
-MONO_CSS = "font-family:'Cascadia Mono',Consolas,'DejaVu Sans Mono',monospace;"
-_mono_id = None
-
-
-def mono_font_path():
-    base = _base() or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    return os.path.join(base, "assets", "fonts", "CascadiaMono-Regular.ttf")
-
-
-def register_mono_font():
-    """Registra la Cascadia Mono que viene con la app (una vez). Devuelve la familia, o None si no se pudo."""
-    global _mono_id
-    from PySide6.QtGui import QFontDatabase
-    if _mono_id is None:
-        p = mono_font_path()
-        _mono_id = QFontDatabase.addApplicationFont(p) if os.path.isfile(p) else -1
-    fams = QFontDatabase.applicationFontFamilies(_mono_id) if _mono_id >= 0 else []
-    return fams[0] if fams else None
-
-
-def mono_qfont(pt=9):
-    from PySide6.QtGui import QFont
-    f = QFont()
-    f.setFamilies(list(MONO_FAMILIES))
-    f.setPointSizeF(pt)
-    return f
+MONO_FAMILIES = ("Consolas", "Cascadia Mono", "DejaVu Sans Mono", "monospace")
 
 
 def warm_mono_font():
-    """Registra la fuente monoespaciada embebida y crea sus métricas temprano (visor, hover, vista de texto)."""
-    from PySide6.QtGui import QFontMetrics
-    register_mono_font()
-    for pt in (9, 8.5, 9.5):
-        QFontMetrics(mono_qfont(pt)).horizontalAdvance("\u2014 1920x1080 0123 EXR")
+    """La fuente monoespaciada del visor/hover/consola (Consolas…): la primera fuente distinta de la interfaz
+    costaba ~0,4 s en frío al armar la ventana; acá se paga mientras el hilo de fondo todavía lee las DLL."""
+    from PySide6.QtGui import QFont, QFontMetrics
+    f = QFont()
+    f.setFamilies(list(MONO_FAMILIES))
+    for pt in (9, 8.5):
+        f.setPointSizeF(pt)
+        QFontMetrics(f).horizontalAdvance("\u2014 1920x1080 0123 EXR")
 
 
 def missing_glyphs(window, has=None):

@@ -55,7 +55,7 @@ jobs:
       - name: Compilar exe portable
         run: >
           pyinstaller --noconfirm --clean --windowed --name VFXExplorer
-          --icon assets/icon.ico --collect-all OpenImageIO --collect-all pypdfium2 --collect-all pypdfium2_raw --add-data "assets/fonts;assets/fonts" --exclude-module tkinter main.py
+          --icon assets/icon.ico --collect-all OpenImageIO --collect-all pypdfium2 --collect-all pypdfium2_raw --exclude-module tkinter main.py
 
       - name: Incluir ffmpeg (LGPL, shared) en bin — build fijo
         shell: pwsh
@@ -117,7 +117,6 @@ jobs:
             Get-Content "$env:TEMP\vfxexplorer_startup.log"
             if (-not (Select-String -Path "$env:TEMP\vfxexplorer_startup.log" -Pattern "^TOTAL until usable" -Quiet)) { throw "Incomplete startup log" }
             if ($mode -eq "--startup-timing" -and -not (Select-String -Path "$env:TEMP\vfxexplorer_startup.log" -Pattern "^Glyphs outside UI font: none" -Quiet)) { throw "Startup window uses characters outside the UI font (slow font fallback on a cold start)" }
-            if ($mode -eq "--startup-timing" -and -not (Select-String -Path "$env:TEMP\vfxexplorer_startup.log" -Pattern "^\(mono font\)\s+Cascadia Mono" -Quiet)) { throw "Embedded Cascadia Mono was not loaded" }
           }
 
       - name: Startup A/B vs latest main release (same runner, unprofiled)

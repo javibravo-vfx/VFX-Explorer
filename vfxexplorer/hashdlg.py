@@ -9,7 +9,6 @@ from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QGridLayout, QLabel, QLineEdit, QPushButton, QProgressBar,
                                QApplication, QDialogButtonBox, QHBoxLayout)
 
-from .startup_boost import MONO_CSS
 from .core import human_size
 
 ALGOS = (("MD5", "md5"), ("SHA-1", "sha1"), ("SHA-256", "sha256"))
@@ -76,7 +75,7 @@ class HashDialog(QDialog):
             f = QLineEdit()
             f.setReadOnly(True)
             f.setPlaceholderText("calculating…")
-            f.setStyleSheet(MONO_CSS)
+            f.setStyleSheet("font-family:Consolas,'Cascadia Mono',monospace;")
             g.addWidget(f, r, 1)
             b = QPushButton("Copy")
             b.clicked.connect(lambda c=False, f=f: f.text() and QApplication.clipboard().setText(f.text()))

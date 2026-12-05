@@ -1,8 +1,12 @@
 # Changelog
 
+## 0.67.2-startup-beta8
+
+- Back to the system Consolas for monospaced text (beta7 reverted): the bundled Cascadia Mono only moved a one-time ~0.4 s Windows font-system cost to the UI font lookup instead of removing it.
+
 ## 0.67.2-startup-beta7
 
-- Cold start: the monospaced text (library viewer counter, text preview, hover, rule editor, hash dialog) uses Cascadia Mono shipped with the app (SIL OFL, licenses/CascadiaMono) instead of the system Consolas, which cost ~0.4 s on a cold boot. Practically the same look; the zero has a dot instead of a slash.
+- (Reverted in beta8.) Bundled Cascadia Mono instead of the system Consolas.
 
 ## 0.67.2-startup-beta6
 
