@@ -662,7 +662,7 @@ class Icons:
         return self._c[key]
 
     def app_icon(self):
-        """Ícono de la app: marco y cruz amarillos, esquinas de visor celestes (= assets/icon.ico)."""
+        """Ícono de la app: carpeta y play amarillos, esquinas de visor celestes (= assets/icon.ico)."""
         icon = QIcon()
         for S in (16, 24, 32, 48, 64, 128, 256):
             icon.addPixmap(app_icon_pixmap(S))
@@ -673,13 +673,13 @@ class Icons:
 # Delegate de la grilla
 # ----------------------------------------------------------------------------
 
-APP_ICON_GOLD = "#F4C443"                      # marco exterior y cruz
+APP_ICON_GOLD = "#F4C443"                      # marco de carpeta y play
 APP_ICON_CYAN = "#16C8EC"                      # cuatro esquinas del visor
 
 
 def app_icon_pixmap(S):
-    """Ícono de la app (logo 01B; = assets/icon.ico): marco redondeado y cruz amarillos, cuatro esquinas de visor
-    celestes, fondo transparente. Mismas formas que el SVG en un espacio de 100 unidades, dibujado a cada tamaño."""
+    """Ícono de la app (= assets/icon.ico): marco de carpeta con solapa y esquinas redondeadas, play relleno
+    amarillos, cuatro esquinas de visor celestes, fondo transparente. Espacio de 100 unidades, dibujado a cada tamaño."""
     pm = QPixmap(S, S)
     pm.fill(Qt.transparent)
     p = QPainter(pm)
@@ -690,19 +690,38 @@ def app_icon_pixmap(S):
     def pen(color, width):
         return QPen(QColor(color), width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
 
+    folder = QPainterPath()                    # carpeta: solapa arriba a la izquierda, esquinas de radio 8
+    folder.moveTo(8, 24)
+    folder.arcTo(QRectF(8, 16, 16, 16), 180, -90)
+    folder.lineTo(36, 16)
+    folder.lineTo(44, 24)
+    folder.lineTo(84, 24)
+    folder.arcTo(QRectF(76, 24, 16, 16), 90, -90)
+    folder.lineTo(92, 76)
+    folder.arcTo(QRectF(76, 68, 16, 16), 0, -90)
+    folder.lineTo(16, 84)
+    folder.arcTo(QRectF(8, 68, 16, 16), 270, -90)
+    folder.closeSubpath()
     p.setPen(pen(APP_ICON_GOLD, 6.6))
-    p.drawRoundedRect(QRectF(5, 5, 90, 90), 20, 20)
+    p.drawPath(folder)
+
     p.setPen(pen(APP_ICON_CYAN, 6.6))
-    for pts in (((22, 36), (22, 23), (35, 23)), ((65, 23), (78, 23), (78, 36)),
-                ((78, 64), (78, 77), (65, 77)), ((35, 77), (22, 77), (22, 64))):
+    for pts in (((22, 46), (22, 36), (33, 36)), ((67, 36), (78, 36), (78, 46)),
+                ((78, 62), (78, 72), (67, 72)), ((33, 72), (22, 72), (22, 62))):
         path = QPainterPath()
         path.moveTo(*pts[0])
         for pt in pts[1:]:
             path.lineTo(*pt)
         p.drawPath(path)
-    p.setPen(pen(APP_ICON_GOLD, 5.8))
-    p.drawLine(QPointF(50, 41), QPointF(50, 59))
-    p.drawLine(QPointF(41, 50), QPointF(59, 50))
+
+    play = QPainterPath()                      # play relleno, corrido apenas a la derecha para centrarlo a la vista
+    play.moveTo(45.5, 46)
+    play.lineTo(45.5, 62)
+    play.lineTo(58.5, 54)
+    play.closeSubpath()
+    p.setPen(pen(APP_ICON_GOLD, 4))
+    p.setBrush(QColor(APP_ICON_GOLD))
+    p.drawPath(play)
     p.end()
     return pm
 

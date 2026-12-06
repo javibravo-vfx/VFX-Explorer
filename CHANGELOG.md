@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.67.3
+
+- App logo: the gold frame is now a folder (tab at the top left, rounded corners) and the cross is a filled gold play. Cyan viewer corners and transparent background as before. Same drawing for the window, the taskbar and `VFXExplorer.exe` (16–256 px).
+
 ## 0.67.2
 
 - New app logo (01B): gold rounded frame and cross with cyan viewer corners, transparent background. Same drawing for the window, the taskbar and `VFXExplorer.exe` (16–256 px).
