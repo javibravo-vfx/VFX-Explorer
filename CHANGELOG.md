@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.67.4
+
+- Refined app logo: larger folder silhouette aligned with Windows Explorer, raised tab shoulder, rounded filled play and thinner strokes matching 3D Lite Fast. Same geometry for the window, taskbar and executable (16–256 px); no functional changes.
+
 ## 0.67.3
 
 - App logo: the gold frame is now a folder (tab at the top left, rounded corners) and the cross is a filled gold play. Cyan viewer corners and transparent background as before. Same drawing for the window, the taskbar and `VFXExplorer.exe` (16–256 px).

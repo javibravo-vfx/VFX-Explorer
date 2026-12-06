@@ -678,8 +678,9 @@ APP_ICON_CYAN = "#16C8EC"                      # cuatro esquinas del visor
 
 
 def app_icon_pixmap(S):
-    """Ícono de la app (= assets/icon.ico): marco de carpeta con solapa y esquinas redondeadas, play relleno
-    amarillos, cuatro esquinas de visor celestes, fondo transparente. Espacio de 100 unidades, dibujado a cada tamaño."""
+    """Ícono de la app (= assets/icon.ico): carpeta y play amarillos, visor celeste.
+    Geometría vectorial de 100 unidades, trazo de 15/256 del lienzo, como 3D Lite Fast.
+    Cada tamaño se dibuja directamente sobre fondo transparente."""
     pm = QPixmap(S, S)
     pm.fill(Qt.transparent)
     p = QPainter(pm)
@@ -687,41 +688,58 @@ def app_icon_pixmap(S):
     p.scale(S / 100.0, S / 100.0)
     p.setBrush(Qt.NoBrush)
 
-    def pen(color, width):
-        return QPen(QColor(color), width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+    def pen(color):
+        result = QPen(QColor(color))
+        result.setWidthF(100.0 * 15.0 / 256.0)
+        result.setCapStyle(Qt.RoundCap)
+        result.setJoinStyle(Qt.RoundJoin)
+        return result
 
-    folder = QPainterPath()                    # carpeta: solapa arriba a la izquierda, esquinas de radio 8
-    folder.moveTo(8, 24)
-    folder.arcTo(QRectF(8, 16, 16, 16), 180, -90)
-    folder.lineTo(36, 16)
-    folder.lineTo(44, 24)
-    folder.lineTo(84, 24)
-    folder.arcTo(QRectF(76, 24, 16, 16), 90, -90)
-    folder.lineTo(92, 76)
-    folder.arcTo(QRectF(76, 68, 16, 16), 0, -90)
-    folder.lineTo(16, 84)
-    folder.arcTo(QRectF(8, 68, 16, 16), 270, -90)
+    # Marco maximizado sin recortes; solapa y alto alineados con Explorer.
+    folder = QPainterPath()
+    folder.moveTo(3.3297, 16.6297)
+    folder.quadTo(3.3297, 10.6297, 9.3297, 10.6297)
+    folder.lineTo(31, 10.6297)
+    folder.quadTo(35, 10.6297, 38, 13.1297)
+    folder.lineTo(43, 18.9597)
+    folder.lineTo(90.6703, 18.9597)
+    folder.quadTo(96.6703, 18.9597, 96.6703, 24.9597)
+    folder.lineTo(96.6703, 87.6703)
+    folder.quadTo(96.6703, 93.6703, 90.6703, 93.6703)
+    folder.lineTo(9.3297, 93.6703)
+    folder.quadTo(3.3297, 93.6703, 3.3297, 87.6703)
     folder.closeSubpath()
-    p.setPen(pen(APP_ICON_GOLD, 6.6))
+    p.setPen(pen(APP_ICON_GOLD))
     p.drawPath(folder)
 
-    p.setPen(pen(APP_ICON_CYAN, 6.6))
-    for pts in (((22, 46), (22, 36), (33, 36)), ((67, 36), (78, 36), (78, 46)),
-                ((78, 62), (78, 72), (67, 72)), ((33, 72), (22, 72), (22, 62))):
+    p.setPen(pen(APP_ICON_CYAN))
+    for pts in (((22, 46.15), (22, 35.15), (35, 35.15)),
+                ((65, 35.15), (78, 35.15), (78, 46.15)),
+                ((78, 66.15), (78, 77.15), (65, 77.15)),
+                ((35, 77.15), (22, 77.15), (22, 66.15))):
         path = QPainterPath()
         path.moveTo(*pts[0])
         for pt in pts[1:]:
             path.lineTo(*pt)
         p.drawPath(path)
 
-    play = QPainterPath()                      # play relleno, corrido apenas a la derecha para centrarlo a la vista
-    play.moveTo(45.5, 46)
-    play.lineTo(45.5, 62)
-    play.lineTo(58.5, 54)
+    # Play sólido de puntas redondeadas (misma forma que el boceto aprobado).
+    p.save()
+    p.translate(43, 45.55)
+    p.scale(0.409322, 0.409322)
+    p.translate(-165, -166)
+    play = QPainterPath()
+    play.moveTo(173, 167)
+    play.quadTo(165, 163, 165, 172)
+    play.lineTo(165, 212)
+    play.quadTo(165, 221, 173, 216)
+    play.lineTo(206, 197)
+    play.quadTo(212, 192, 206, 187)
     play.closeSubpath()
-    p.setPen(pen(APP_ICON_GOLD, 4))
+    p.setPen(Qt.NoPen)
     p.setBrush(QColor(APP_ICON_GOLD))
     p.drawPath(play)
+    p.restore()
     p.end()
     return pm
 
