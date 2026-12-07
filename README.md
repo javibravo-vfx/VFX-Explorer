@@ -9,7 +9,7 @@
 
 | Platform | Direct download |
 | :--- | :--- |
-| Windows 10 / 11 (64-bit) | **[Download VFX Explorer — Portable ZIP](https://github.com/javibravo-vfx/VFX-Explorer/releases/download/v0.67.5/VFXExplorer_0.67.5_Windows_x64_Portable.zip)** |
+| Windows 10 / 11 (64-bit) | **[Download VFX Explorer — Portable ZIP](https://github.com/javibravo-vfx/VFX-Explorer/releases/download/v0.68.0/VFXExplorer_0.68.0_Windows_x64_Portable.zip)** |
 
 Extract the ZIP and run `VFXExplorer.exe`. No installation required.
 
