@@ -134,7 +134,15 @@ class StartupTests(unittest.TestCase):
         from unittest.mock import patch
         from vfxexplorer import startup_boost as sb
         with patch.object(sys, "platform", "win32"):
-            self.assertEqual(sb.font_engine_args(["x"], {}), ["-platform", "windows:fontengine=gdi"])
+            self.assertEqual(sb.font_engine_args(["x"], {}), [])
+            self.assertEqual(sb.font_engine_args(["x"], {}, setting="gdi"), ["-platform", "windows:fontengine=gdi"])
+            self.assertEqual(sb.font_session(["x"], {}), ("qt default", "Default"))
+            self.assertEqual(sb.font_session(["x"], {}, setting="gdi"), ("gdi", "Saved preference"))
+            self.assertEqual(sb.font_session(["x"], {"VFX_FONT_ENGINE": "directwrite"}, setting="gdi"),
+                             ("qt default", "Environment override"))
+            self.assertEqual(sb.font_session(["x"], {"QT_QPA_PLATFORM": "offscreen"}),
+                             ("qt platform override", "Qt platform override"))
+            self.assertEqual(sb.font_engine_args(["x", "-platform=windows"], {}, setting="gdi"), [])
             self.assertEqual(sb.font_engine_args(["x"], {"VFX_FONT_ENGINE": "directwrite"}), [])
             self.assertEqual(sb.font_engine_args(["x"], {"QT_QPA_PLATFORM": "offscreen"}), [])
             self.assertEqual(sb.font_engine_args(["x", "-platform", "windows"], {}), [])
@@ -143,6 +151,47 @@ class StartupTests(unittest.TestCase):
                              ["-platform", "windows:fontengine=gdi"])
         with patch.object(sys, "platform", "linux"):
             self.assertEqual(sb.font_engine_args(["x"], {}), [])
+
+    def test_settings_geometry_clamps_on_secondary_screens(self):
+        from PySide6.QtCore import QRect, QPoint
+        from vfxexplorer.settings_geometry import clamp_frame
+        for area in (QRect(0, 0, 1920, 1040), QRect(-1600, -200, 1600, 860),
+                     QRect(1920, 100, 1280, 720)):
+            for corner in (area.topLeft(), area.topRight(), area.bottomLeft(), area.bottomRight()):
+                target = clamp_frame(QRect(0, 0, 700, 600), area, corner)
+                self.assertTrue(area.contains(target), (area, target))
+            self.assertEqual(clamp_frame(QRect(0, 0, 700, 600), area, area.center()).size(),
+                             QRect(0, 0, 700, 600).size())
+
+    def test_settings_geometry_small_screen_scrolls_tabs(self):
+        from PySide6.QtCore import QRect
+        from PySide6.QtWidgets import QApplication, QDialog, QTabWidget, QVBoxLayout, QWidget, QLabel, QScrollArea
+        from vfxexplorer.settings_geometry import fit_dialog_to_parent_screen
+        app = QApplication.instance() or QApplication([])
+        dlg = QDialog()
+        layout = QVBoxLayout(dlg)
+        tabs = QTabWidget()
+        layout.addWidget(tabs)
+        for title in ("General", "Advanced"):
+            page = QWidget()
+            page.setMinimumSize(650, 700)
+            tabs.addTab(page, title)
+        tabs.setCurrentIndex(1)
+        dlg.setMinimumWidth(600)
+        footer = QLabel("OK / Cancel")
+        layout.addWidget(footer)
+        dlg.show()
+        app.processEvents()
+        area = QRect(0, 0, 800, 480)
+        fit_dialog_to_parent_screen(dlg, tabs, area)
+        app.processEvents()
+        fit_dialog_to_parent_screen(dlg, tabs, area)
+        self.assertTrue(area.contains(dlg.frameGeometry()), dlg.frameGeometry())
+        self.assertEqual(tabs.currentIndex(), 1)
+        self.assertEqual(tabs.tabText(1), "Advanced")
+        self.assertIsInstance(tabs.widget(0), QScrollArea)
+        self.assertTrue(footer.isVisible())
+        dlg.close()
 
     def test_style_on_first_show(self):
         from PySide6.QtWidgets import QApplication, QLabel

@@ -663,7 +663,7 @@ class Icons:
         return self._c[key]
 
     def app_icon(self):
-        """Ícono de la app: marco y cruz amarillos, esquinas de visor celestes (= assets/icon.ico)."""
+        """Ícono de la app: carpeta y play amarillos, esquinas de visor celestes (= assets/icon.ico)."""
         icon = QIcon()
         for S in (16, 24, 32, 48, 64, 128, 256):
             icon.addPixmap(app_icon_pixmap(S))
@@ -674,13 +674,14 @@ class Icons:
 # Delegate de la grilla
 # ----------------------------------------------------------------------------
 
-APP_ICON_GOLD = "#F4C443"                      # marco exterior y cruz
+APP_ICON_GOLD = "#F4C443"                      # marco de carpeta y play
 APP_ICON_CYAN = "#16C8EC"                      # cuatro esquinas del visor
 
 
 def app_icon_pixmap(S):
-    """Ícono de la app (logo 01B; = assets/icon.ico): marco redondeado y cruz amarillos, cuatro esquinas de visor
-    celestes, fondo transparente. Mismas formas que el SVG en un espacio de 100 unidades, dibujado a cada tamaño."""
+    """Ícono de la app (= assets/icon.ico): carpeta y play amarillos, visor celeste.
+    Geometría vectorial de 100 unidades, trazo de 15/256 del lienzo, como 3D Lite Fast.
+    Cada tamaño se dibuja directamente sobre fondo transparente."""
     pm = QPixmap(S, S)
     pm.fill(Qt.transparent)
     p = QPainter(pm)
@@ -688,22 +689,58 @@ def app_icon_pixmap(S):
     p.scale(S / 100.0, S / 100.0)
     p.setBrush(Qt.NoBrush)
 
-    def pen(color, width):
-        return QPen(QColor(color), width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+    def pen(color):
+        result = QPen(QColor(color))
+        result.setWidthF(100.0 * 15.0 / 256.0)
+        result.setCapStyle(Qt.RoundCap)
+        result.setJoinStyle(Qt.RoundJoin)
+        return result
 
-    p.setPen(pen(APP_ICON_GOLD, 6.6))
-    p.drawRoundedRect(QRectF(5, 5, 90, 90), 20, 20)
-    p.setPen(pen(APP_ICON_CYAN, 6.6))
-    for pts in (((22, 36), (22, 23), (35, 23)), ((65, 23), (78, 23), (78, 36)),
-                ((78, 64), (78, 77), (65, 77)), ((35, 77), (22, 77), (22, 64))):
+    # Marco maximizado sin recortes; solapa y alto alineados con Explorer.
+    folder = QPainterPath()
+    folder.moveTo(3.3297, 16.6297)
+    folder.quadTo(3.3297, 10.6297, 9.3297, 10.6297)
+    folder.lineTo(31, 10.6297)
+    folder.quadTo(35, 10.6297, 38, 13.1297)
+    folder.lineTo(43, 18.9597)
+    folder.lineTo(90.6703, 18.9597)
+    folder.quadTo(96.6703, 18.9597, 96.6703, 24.9597)
+    folder.lineTo(96.6703, 87.6703)
+    folder.quadTo(96.6703, 93.6703, 90.6703, 93.6703)
+    folder.lineTo(9.3297, 93.6703)
+    folder.quadTo(3.3297, 93.6703, 3.3297, 87.6703)
+    folder.closeSubpath()
+    p.setPen(pen(APP_ICON_GOLD))
+    p.drawPath(folder)
+
+    p.setPen(pen(APP_ICON_CYAN))
+    for pts in (((22, 46.15), (22, 35.15), (35, 35.15)),
+                ((65, 35.15), (78, 35.15), (78, 46.15)),
+                ((78, 66.15), (78, 77.15), (65, 77.15)),
+                ((35, 77.15), (22, 77.15), (22, 66.15))):
         path = QPainterPath()
         path.moveTo(*pts[0])
         for pt in pts[1:]:
             path.lineTo(*pt)
         p.drawPath(path)
-    p.setPen(pen(APP_ICON_GOLD, 5.8))
-    p.drawLine(QPointF(50, 41), QPointF(50, 59))
-    p.drawLine(QPointF(41, 50), QPointF(59, 50))
+
+    # Play sólido de puntas redondeadas (misma forma que el boceto aprobado).
+    p.save()
+    p.translate(43, 45.55)
+    p.scale(0.409322, 0.409322)
+    p.translate(-165, -166)
+    play = QPainterPath()
+    play.moveTo(173, 167)
+    play.quadTo(165, 163, 165, 172)
+    play.lineTo(165, 212)
+    play.quadTo(165, 221, 173, 216)
+    play.lineTo(206, 197)
+    play.quadTo(212, 192, 206, 187)
+    play.closeSubpath()
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(APP_ICON_GOLD))
+    p.drawPath(play)
+    p.restore()
     p.end()
     return pm
 
@@ -2072,18 +2109,26 @@ class SettingsDialog(QDialog):
         # --- Advanced
         aw = QWidget()
         al = QFormLayout(aw)
-        from .startup_boost import FONT_ENGINES
+        from .startup_boost import FONT_ENGINES, DEFAULT_FONT_ENGINE
+        from . import startup_boost
         self.font_engine = QComboBox()
         for key, label in FONT_ENGINES:
             self.font_engine.addItem(label, key)
-        i = self.font_engine.findData((cfg["font_engine"] or "gdi").lower())
+        i = self.font_engine.findData((cfg["font_engine"] or DEFAULT_FONT_ENGINE).lower())
         self.font_engine.setCurrentIndex(max(i, 0))
         self.font_engine.setToolTip("How Windows draws the text of the app.\n"
-                                    "GDI: the classic engine that the desktop already has loaded; saves ~0.4 s on the "
-                                    "first start after rebooting. Color emoji show in black and white.\n"
-                                    "DirectWrite: Qt's default; color emoji.")
+                                    "GDI: classic Windows text rendering; may reduce cold-start time.\n"
+                                    "DirectWrite: Qt's default; supports color emoji.")
         al.addRow("Text rendering:", self.font_engine)
-        al.addRow("", _hint("Takes effect the next time VFX Explorer starts. Windows only."))
+        current = getattr(startup_boost, "font_engine", "unknown")
+        source = getattr(startup_boost, "font_engine_source", "")
+        label = {"gdi": "GDI", "qt default": "DirectWrite (Qt default)" if IS_WIN else "Qt default",
+                 "qt platform override": "Qt platform override"}.get(current, "Unknown")
+        self.current_font_engine = QLabel(label + (f" — {source}" if source else ""))
+        self.current_font_engine.setWordWrap(True)
+        self.current_font_engine.setToolTip("Engine selected at launch; not a low-level Qt renderer probe.")
+        al.addRow("Current session:", self.current_font_engine)
+        al.addRow("", _hint("Text rendering preference takes effect the next time VFX Explorer starts. Windows only."))
         tabs.addTab(aw, "Advanced")
 
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
@@ -2100,6 +2145,17 @@ class SettingsDialog(QDialog):
         foot.addStretch(1)
         foot.addWidget(bb)
         outer.addLayout(foot)
+        self._settings_tabs = tabs
+        self._settings_positioned = False
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self._settings_positioned:
+            self._settings_positioned = True
+            from .settings_geometry import fit_dialog_to_parent_screen
+            fit_dialog_to_parent_screen(self, self._settings_tabs)
+            # Qt/Windows may finalise the non-client frame after the show event.
+            QTimer.singleShot(0, lambda: self.isVisible() and fit_dialog_to_parent_screen(self, self._settings_tabs))
 
     def _path_row(self, value, title, filt):
         w = QWidget()

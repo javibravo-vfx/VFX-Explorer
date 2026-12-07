@@ -340,8 +340,9 @@ def missing_glyphs(window, has=None):
     return out
 
 
-FONT_ENGINES = (("gdi", "GDI — faster cold start (recommended)"),
-                ("directwrite", "DirectWrite — Qt's default"))
+DEFAULT_FONT_ENGINE = "directwrite"
+FONT_ENGINES = (("directwrite", "DirectWrite — Qt default (recommended)"),
+                ("gdi", "GDI — classic Windows rendering"))
 
 
 def saved_font_engine():
@@ -356,16 +357,41 @@ def saved_font_engine():
         return None
 
 
+def _platform_override(argv, env):
+    for i, arg in enumerate(argv):
+        if arg == "-platform" and i + 1 < len(argv):
+            return argv[i + 1]
+        if arg.startswith("-platform="):
+            return arg.split("=", 1)[1]
+    return env.get("QT_QPA_PLATFORM")
+
+
+def font_session(argv, environ=None, setting=None):
+    """Report the startup selection, not a low-level Qt backend probe."""
+    env = os.environ if environ is None else environ
+    override = _platform_override(argv, env)
+    if sys.platform != "win32":
+        return "qt default", "Platform default"
+    if override:
+        # Explicit Qt platform flags are intentionally not changed by this app.
+        if override.lower().startswith("windows:fontengine=gdi"):
+            return "gdi", "Qt platform override"
+        return "qt platform override", "Qt platform override"
+    engine = (env.get("VFX_FONT_ENGINE") or setting or DEFAULT_FONT_ENGINE).strip().lower()
+    source = "Environment override" if env.get("VFX_FONT_ENGINE") else "Saved preference" if setting else "Default"
+    return ("gdi" if engine == "gdi" else "qt default"), source
+
+
 def font_engine_args(argv, environ=None, setting=None):
     """Argumentos extra para QApplication: en Windows, el motor de fuentes GDI. Con DirectWrite (el de Qt 6 por
     defecto) la primera consulta de fuentes tras reiniciar costaba ~0,4 s; GDI usa el catálogo que Windows ya
     tiene cargado para el escritorio. Se pasa como argumento (no variable de entorno) para que no lo hereden
-    ffmpeg ni otros programas. Orden: -platform o QT_QPA_PLATFORM > VFX_FONT_ENGINE > Settings › Advanced > gdi."""
+    ffmpeg ni otros programas. Orden: -platform o QT_QPA_PLATFORM > VFX_FONT_ENGINE > Settings › Advanced > DirectWrite."""
     env = os.environ if environ is None else environ
-    if sys.platform != "win32" or "-platform" in argv or env.get("QT_QPA_PLATFORM"):
+    if sys.platform != "win32" or _platform_override(argv, env):
         return []
-    engine = (env.get("VFX_FONT_ENGINE") or setting or "gdi").strip().lower()
-    if engine in ("", "directwrite", "default", "qt"):
+    engine = (env.get("VFX_FONT_ENGINE") or setting or DEFAULT_FONT_ENGINE).strip().lower()
+    if engine != "gdi":
         return []
     return ["-platform", f"windows:fontengine={engine}"]
 

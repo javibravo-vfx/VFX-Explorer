@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.67.4-startup-beta13
+
+- Includes the approved 0.67.4 application icon (no other functional changes from stable).
+- Keep priority prefetch and use DirectWrite (Qt default) for new configurations; existing saved GDI preferences remain respected. Advanced shows the startup selection separately from the next-start preference, including environment overrides.
+- Settings opens centered on the parent window and is constrained to the monitor's available area. Oversized pages scroll on smaller screens while the footer remains accessible.
+- Added geometry and font-selection regression checks. No changes to NAS, image decoding or thumbnail logic.
+
+## 0.67.4
+
+- Refined app logo: larger folder silhouette aligned with Windows Explorer, raised tab shoulder, rounded filled play and thinner strokes matching 3D Lite Fast. Same geometry for the window, taskbar and executable (16–256 px); no functional changes.
+
+## 0.67.3
+
+- App logo: the gold frame is now a folder (tab at the top left, rounded corners) and the cross is a filled gold play. Cyan viewer corners and transparent background as before. Same drawing for the window, the taskbar and `VFXExplorer.exe` (16–256 px).
+
 ## 0.67.2-startup-beta12
 
 - Experimental branch from beta11. Native-library prefetch now offers priority (OpenBLAS, NumPy core, OpenImageIO/EXR first), legacy (exact beta11 order), selective (only those candidate libraries) and off. All libraries remain packaged and imported normally; no change to thumbnail, NAS, decoding or UI code.

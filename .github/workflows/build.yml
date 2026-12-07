@@ -2,7 +2,7 @@ name: Build Windows
 
 on:
   push:
-    branches: [main, fast-startup-v2, fast-startup-beta11, fast-startup-beta12]
+    branches: [main, fast-startup-v2, fast-startup-beta11, fast-startup-beta12, fast-startup-beta13]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -116,12 +116,12 @@ jobs:
             if (-not (Test-Path "$env:TEMP\vfxexplorer_startup.log")) { throw "Missing startup log" }
             Get-Content "$env:TEMP\vfxexplorer_startup.log"
             if (-not (Select-String -Path "$env:TEMP\vfxexplorer_startup.log" -Pattern "^TOTAL until usable" -Quiet)) { throw "Incomplete startup log" }
-            if ($mode -eq "--startup-timing" -and -not (Select-String -Path "$env:TEMP\vfxexplorer_startup.log" -Pattern "^\(font engine\)\s+gdi" -Quiet)) { throw "GDI font engine not used" }
+            if ($mode -eq "--startup-timing" -and -not (Select-String -Path "$env:TEMP\vfxexplorer_startup.log" -Pattern "^\(font engine\)\s+qt default" -Quiet)) { throw "Qt default font engine not selected" }
             if ($mode -eq "--startup-timing" -and -not (Select-String -Path "$env:TEMP\vfxexplorer_startup.log" -Pattern "^Glyphs outside UI font: none" -Quiet)) { throw "Startup window uses characters outside the UI font (slow font fallback on a cold start)" }
           }
 
-      - name: Startup A/B vs stable 0.67.2 (same runner, unprofiled)
-        if: github.ref == 'refs/heads/fast-startup-v2' || github.ref == 'refs/heads/fast-startup-beta11' || github.ref == 'refs/heads/fast-startup-beta12' || github.event_name == 'workflow_dispatch'
+      - name: Startup A/B vs stable 0.67.4 (same runner, unprofiled)
+        if: github.ref == 'refs/heads/fast-startup-v2' || github.ref == 'refs/heads/fast-startup-beta11' || github.ref == 'refs/heads/fast-startup-beta12' || github.ref == 'refs/heads/fast-startup-beta13' || github.event_name == 'workflow_dispatch'
         shell: pwsh
         timeout-minutes: 10
         env:
@@ -132,8 +132,8 @@ jobs:
           # Each run waits for VFXExplorer_data\startup.log (written at first paint / idle) and closes the app.
           $root = Join-Path $env:RUNNER_TEMP "ab"
           New-Item -ItemType Directory -Force "$root\beta" | Out-Null
-          gh release download v0.67.2 --repo "${{ github.repository }}" --pattern "*_Portable.zip" --dir $root
-          if ($LASTEXITCODE -ne 0) { throw "could not download v0.67.2" }
+          gh release download v0.67.4 --repo "${{ github.repository }}" --pattern "*_Portable.zip" --dir $root
+          if ($LASTEXITCODE -ne 0) { throw "could not download v0.67.4" }
           Expand-Archive (Get-ChildItem "$root\*_Portable.zip").FullName -DestinationPath "$root\main"
           Copy-Item -Recurse "dist\VFXExplorer" "$root\beta\VFXExplorer"
           Remove-Item -Recurse -Force "$root\beta\VFXExplorer\VFXExplorer_data" -ErrorAction SilentlyContinue
@@ -170,7 +170,7 @@ jobs:
           $rows = foreach ($k in "main", "beta") {
             $r = $runs | Where-Object build -eq $k
             $f = $first | Where-Object build -eq $k
-            [pscustomobject]@{ build = $(if ($k -eq "main") { "0.67.2" } else { "$env:VFX_VERSION" })
+            [pscustomobject]@{ build = $(if ($k -eq "main") { "0.67.4" } else { "$env:VFX_VERSION" })
               first_launch = $f.total; median = (Median $r.total); min = ($r.total | Measure-Object -Minimum).Minimum
               wall_median = [math]::Round((Median $r.wall), 3); runs = ($r.total -join " ") }
           }
@@ -181,7 +181,7 @@ jobs:
           $md | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
 
       - name: Prefetch strategies and font A/B (same build, unprofiled)
-        if: github.ref == 'refs/heads/fast-startup-beta12' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        if: github.ref == 'refs/heads/fast-startup-beta12' || github.ref == 'refs/heads/fast-startup-beta13' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
         shell: pwsh
         timeout-minutes: 6
         run: |

@@ -232,8 +232,9 @@ def main():
         prof.enable()
     qt_argv = list(sys.argv)
     if startup_boost:
-        extra = startup_boost.font_engine_args(qt_argv, setting=startup_boost.saved_font_engine())   # GDI en Windows
-        startup_boost.font_engine = extra[-1].split("=")[-1] if extra else "qt default"
+        setting = startup_boost.saved_font_engine()
+        extra = startup_boost.font_engine_args(qt_argv, setting=setting)
+        startup_boost.font_engine, startup_boost.font_engine_source = startup_boost.font_session(qt_argv, setting=setting)
         qt_argv += extra
     app = QApplication(qt_argv)
     app.setApplicationName("VFX Explorer")

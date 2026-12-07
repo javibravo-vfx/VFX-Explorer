@@ -1082,7 +1082,7 @@ class Config:
         "workspaces": [],               # Workspaces: [{name, state}] — pestañas, paneles y medidas guardados
         "workspace_current": "",
         "workspace_keep_updated": True,
-        "font_engine": "gdi",           # motor de texto de Windows: gdi (arranque en frío más rápido) o directwrite (el de Qt)
+        "font_engine": "directwrite",   # motor de texto de Windows: DirectWrite (Qt) o GDI (alternativa)
         "ws_remember_selection": True,  # al cambiar de workspace, cada pestaña vuelve con lo que tenía seleccionado  # cada workspace recuerda solo lo que se hace en él
         "workspace_default_state": {},   # memoria de Default
         "workspace_default_notes": {},   # notas de Default
