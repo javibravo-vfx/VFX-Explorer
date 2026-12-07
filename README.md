@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/icon.png" width="96" alt="VFX Explorer logo">
-  <h1>VFX Explorer</h1>
-  <p><strong>A fast, NAS-aware file explorer and media library for Windows and VFX artists.</strong></p>
+  <h1>VFX Explorer — Workspaces &amp; VFX Library</h1>
+  <p><strong>A fast, NAS-aware file explorer and media library with customizable workspaces for VFX artists on Windows.</strong></p>
 </div>
 
 ## Download
@@ -18,7 +18,7 @@ Extract the ZIP and run `VFXExplorer.exe`. No installation required.
 - **VFX Library** — browse assets with an integrated image, sequence and video player, quick tags and thumbnail scrubbing.
 - **Image sequences** — collapse frames into a single item, inspect ranges, detect missing frames and rename or renumber sequences.
 - **EXR & ACES color management** — HDR/EXR previews, multichannel AOV selection, chromaticities and detailed metadata.
-- **Pipeline & workspaces** — navigate projects, sequences, shots and departments; save layouts and folder colors.
+- **Workspaces & pipeline** — navigate projects, sequences, shots and departments; save layouts and folder colors.
 - **File management** — familiar Windows-style tabs, dual panes, quick access, search and drag-and-drop.
 - **Portable** — bundled FFmpeg and automatic update support.
 
