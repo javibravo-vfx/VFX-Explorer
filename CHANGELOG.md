@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.67.5
+
+- Faster cold startup: prioritizes OpenBLAS and other native NumPy/OpenImageIO libraries in a background, read-only prefetch; no antivirus exclusions required.
+- Reduces work before the first usable window, including deferred PDF/hover initialization and redundant workspace/config writes. Image decoding and NAS safeguards remain available.
+- DirectWrite is the default for new configurations; GDI remains selectable and existing saved preferences are respected. Advanced shows the font engine selection for the current session.
+- Settings stays within the monitor's usable area, with scrolling for oversized pages on smaller displays.
+- Windows startup, NAS, image decoding and portable-update regression tests passed on the release candidate.
+
 ## 0.67.4-startup-beta13
 
 - Includes the approved 0.67.4 application icon (no other functional changes from stable).

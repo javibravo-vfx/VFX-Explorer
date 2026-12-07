@@ -44,3 +44,8 @@ VFXExplorer.exe --startup-timing --startup-prefetch=priority
 ```
 
 The override applies only to that CMD session and its children; clear it with `set "VFX_FONT_ENGINE="`. DirectWrite is logged as "qt default" when no Qt override is supplied. Compare actual text rendering at 100/125/150% scale and on other monitors. No font-engine default change before testing.
+
+
+## Stable release 0.67.5
+
+Approved configuration: priority prefetch and DirectWrite by default for new configurations; preserve saved GDI preferences. Beta12 user cold measurements: 1.66 s (priority/GDI), 1.72 s (selective/GDI), 1.67 s (priority/Qt default), versus 2.63 s and 2.38 s for 0.67.2. These are profiled, individual runs, not a controlled statistical sample. Beta13 Windows CI compared 0.67.4 with the candidate: first launch 1.50 vs 1.22 s, median of seven normal warm launches 0.88 vs 0.88 s. CI is not a Windows cold reboot. The release candidate passed geometry, startup, NAS stress, GUI and updater tests. Real multi-monitor placement and cold startup on 0.67.5 remain useful follow-up checks.
