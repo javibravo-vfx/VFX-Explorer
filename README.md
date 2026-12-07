@@ -28,11 +28,13 @@ Supports EXR, HDR, JPG, PNG, DPX, TIFF, TX, PSD, TGA, MOV, MP4, MXF and more.
 
 **File Explorer**
 
-![VFX Explorer — file explorer](docs/screenshot.png)
+![VFX Explorer — file explorer](docs/screenshots/file-explorer-vfx.jpg)
 
 **VFX Library**
 
-![VFX Explorer — integrated media library and player](docs/screenshot-library.png)
+![VFX Explorer — integrated media library and player](docs/screenshots/vfx-library-player.jpg)
+
+*Demo media: original observatory image and [Poly Haven](https://polyhaven.com/) HDRIs (CC0).*
 
 ---
 

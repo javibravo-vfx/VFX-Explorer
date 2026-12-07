@@ -478,3 +478,26 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw "No se pudo subir $asset" }
             }
           }
+
+      - name: Refresh direct download links in README
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          for attempt in 1 2 3; do
+            gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$tmp/release.json"
+            gh api "repos/$GITHUB_REPOSITORY/contents/README.md?ref=main" > "$tmp/readme.json"
+            python scripts/update_download_link.py "$tmp/release.json" "$tmp/readme.json" > "$tmp/update.json"
+            [[ -s "$tmp/update.json" ]] || exit 0
+            if gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/README.md" --input "$tmp/update.json"; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Could not refresh README download link" >&2
+          exit 1
+
