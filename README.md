@@ -15,6 +15,8 @@ Extract the ZIP and run `VFXExplorer.exe`. No installation required.
 
 **Best paired with [Photo Lite Fast](https://github.com/javibravo-vfx/PhotoLiteFast)** — a lightweight image viewer for fast EXR/HDR browsing, 360° HDRIs and image review.
 
+Keep both portable app folders in the same parent directory (e.g. `Portable/VFXExplorer/` and `Portable/PhotoLiteFast/`). VFX Explorer automatically detects Photo Lite Fast and opens supported images on double-click — no setup needed with the default settings.
+
 ## Features
 
 - **Fast, NAS-aware browsing** — cached folders and thumbnails, smooth navigation and safeguards against unresponsive network storage.
