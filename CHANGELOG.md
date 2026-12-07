@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.68.0-pipeline-beta1
+## 0.68.0
 
 - Pipeline works with any studio's naming. Sequence / Episode lists every folder inside the project and Shot lists every folder inside the sequence/episode (`EP01`, `SQ010`, `shot 01`, `SH010`…). Before, sequences had to start with a number and shots with `PROJECT_`.
 - Settings › Pipeline has new Sequence / Episode and Shots sections. «Only folders like» narrows each list with comma-separated patterns (`*`, `?`, `[0-9]`, `{project}`) and is empty by default, so every folder is listed. «Not sequences» and «Not shots» hide folders by name or pattern. New defaults hide folders starting with `_`. To keep the previous Wanka behavior, use `[0-9]*` for sequences and `{project}_*` for shots.
