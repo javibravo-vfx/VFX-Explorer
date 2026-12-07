@@ -1,6 +1,7 @@
 <div align="center">
   <img src="assets/icon.png" width="96" alt="VFX Explorer logo">
-  <h1>VFX Explorer — Workspaces &amp; VFX Library</h1>
+  <h1>VFX Explorer</h1>
+  <h3>File Explorer + Workspaces + VFX Library</h3>
   <p><strong>A fast, NAS-aware file explorer and media library with customizable workspaces for VFX artists on Windows.</strong></p>
 </div>
 
