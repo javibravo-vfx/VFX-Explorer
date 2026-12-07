@@ -182,6 +182,36 @@ def test_pipeline(tmp):
     assert p.dept_kind("MOR", "101", "MOR_1001A_930", "_input") == "folder"
 
 
+def test_pipeline_any_names(tmp):
+    """Sequence / Episode y shots con cualquier nombre; los filtros de Settings solo acotan."""
+    root = os.path.join(tmp, "D")
+    proj = os.path.join(root, "VFX-DEMO")
+    for d in ("EP01/shot 01/Comp", "EP01/shot 02", "EP01/_editorial", "Episode_2/SH010", "SOURCE", "_docs",
+              "101/DEMO_101_010", "101/otro"):
+        os.makedirs(os.path.join(proj, *d.split("/")))
+
+    class C(dict):
+        def __getitem__(self, k):
+            return self.get(k)
+    base = dict(pipeline_root=root, pipeline_prefix="VFX-", pipeline_seq_exclude="SOURCE,_*",
+                pipeline_shot_hide="_*")
+    p = Pipeline(C(base))
+    assert p.sequences("DEMO") == ["101", "EP01", "Episode_2"], p.sequences("DEMO")
+    assert p.shots("DEMO", "EP01") == ["shot 01", "shot 02"]
+    assert p.shots("DEMO", "Episode_2") == ["SH010"]
+    assert p.depts("DEMO", "EP01", "shot 01") == ["Comp"]
+    info = p.parse(os.path.join(proj, "EP01", "shot 01", "Comp"))
+    assert info["seq"] == "EP01" and info["shot"] == "shot 01" and info["dept"] == "Comp"
+    # filtros estilo Wanka: secuencias numéricas, shots PROYECTO_*
+    p = Pipeline(C(base, pipeline_seq_show="[0-9]*", pipeline_shot_show="{project}_*"))
+    assert p.sequences("DEMO") == ["101"]
+    assert p.shots("DEMO", "101") == ["DEMO_101_010"]
+    # varios patrones, sin mayúsculas
+    p = Pipeline(C(base, pipeline_seq_show="ep*, episode*", pipeline_shot_show="SHOT*"))
+    assert p.sequences("DEMO") == ["EP01", "Episode_2"]
+    assert p.shots("DEMO", "EP01") == ["shot 01", "shot 02"]
+
+
 def test_quick_tag_pills():
     from vfxexplorer.core import parse_pill, parse_query, entry_matches, Entry, fold
     label, kws = parse_pill("Explosión: explosion, Blast")

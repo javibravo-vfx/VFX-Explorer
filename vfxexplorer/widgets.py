@@ -1916,11 +1916,26 @@ class SettingsDialog(QDialog):
         self.p_root = QLineEdit(cfg["pipeline_root"])
         self.p_prefix = QLineEdit(cfg["pipeline_prefix"])
         self.p_excl = QLineEdit(cfg["pipeline_seq_exclude"])
+        self.p_sshow = QLineEdit(cfg["pipeline_seq_show"] or "")
+        self.p_sshow.setPlaceholderText("all folders   (e.g. [0-9]*, EP*, SQ*)")
+        self.p_shshow = QLineEdit(cfg["pipeline_shot_show"] or "")
+        self.p_shshow.setPlaceholderText("all folders   (e.g. {project}_*, shot*, SH*)")
+        self.p_shhide = QLineEdit(cfg["pipeline_shot_hide"] or "")
+        self.p_shhide.setPlaceholderText("none   (e.g. _*, editorial)")
         pl.addRow("Root (drive or UNC):", self.p_root)
         pl.addRow("Project prefix:", self.p_prefix)
+        pl.addRow("", _hint("Structure: {root}\\{prefix}{PROJECT}\\{SEQUENCE / EPISODE}\\{SHOT}\\{DEPARTMENT}\\…  "
+                            "Any folder name works for sequences / episodes and shots; "
+                            "the fields below only narrow what the dropdowns list."))
+        pl.addRow(_sec_label("SEQUENCE / EPISODE"))
+        pl.addRow("Only folders like:", self.p_sshow)
         pl.addRow("Not sequences:", self.p_excl)
-        pl.addRow("", _hint("Structure: {root}\\{prefix}{PROJECT}\\{SEQ}\\{SHOT}\\{DEPARTMENT}\\…  "
-                            "Sequences are folders starting with a number; shots start with PROJECT_."))
+        pl.addRow(_sec_label("SHOTS"))
+        pl.addRow("Only folders like:", self.p_shshow)
+        pl.addRow("Not shots:", self.p_shhide)
+        pl.addRow("", _hint("Comma-separated names or patterns, not case sensitive: * any text, ? one character, "
+                            "[0-9] a digit, {project} the project code. Empty «Only folders like» = every folder. "
+                            "Folders starting with a dot are always hidden."))
         self.p_deps = DeptEditor(app.pipeline.departments())
         pl.addRow(self.p_deps)
         pipe = app.pipeline
@@ -2179,6 +2194,7 @@ class SettingsDialog(QDialog):
         cfg = self.app.cfg
         old_t = (cfg["colorspace"], cfg["use_chromaticities"], cfg["ffmpeg"], cfg["sidecar_previews"])
         old_p = (cfg["pipeline_root"], cfg["pipeline_prefix"], cfg["pipeline_seq_exclude"],
+                 cfg["pipeline_seq_show"], cfg["pipeline_shot_show"], cfg["pipeline_shot_hide"],
                  json.dumps(cfg["pipeline_departments"]), cfg["pipeline_only_depts"])
         cfg["player"] = self.player.text().strip().strip('"')
         cfg["lib_pretty_names"] = self.lpretty.isChecked()
@@ -2199,6 +2215,9 @@ class SettingsDialog(QDialog):
         cfg["pipeline_root"] = self.p_root.text().strip()
         cfg["pipeline_prefix"] = self.p_prefix.text().strip()
         cfg["pipeline_seq_exclude"] = self.p_excl.text().strip()
+        cfg["pipeline_seq_show"] = self.p_sshow.text().strip()
+        cfg["pipeline_shot_show"] = self.p_shshow.text().strip()
+        cfg["pipeline_shot_hide"] = self.p_shhide.text().strip()
         cfg.save()
         new_t = (cfg["colorspace"], cfg["use_chromaticities"], cfg["ffmpeg"], cfg["sidecar_previews"])
         cfg["pipeline_departments"] = self.p_deps.value()
@@ -2211,6 +2230,7 @@ class SettingsDialog(QDialog):
         cfg["pipeline_hide_prefix"] = self.p_hidepre.isChecked()
         cfg["pipeline_location"] = self.p_loc.currentData()
         new_p = (cfg["pipeline_root"], cfg["pipeline_prefix"], cfg["pipeline_seq_exclude"],
+                 cfg["pipeline_seq_show"], cfg["pipeline_shot_show"], cfg["pipeline_shot_hide"],
                  json.dumps(cfg["pipeline_departments"]), cfg["pipeline_only_depts"])
         from .core import parse_seq_pads, set_seq_pads, DEFAULT_SEQ_PADS
         pads = ", ".join("#" * n for n in sorted(parse_seq_pads(self.seqd.text()))) or DEFAULT_SEQ_PADS

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Barra de pipeline: Proyecto → Secuencia → Shot → Departamento (3D, Comp, DMP…) → Task.
+"""Barra de pipeline: Proyecto → Sequence / Episode → Shot → Departamento (3D, Comp, DMP…) → Task.
 Se puede mostrar arriba (horizontal) o en el panel izquierdo (vertical)."""
 
 import os
@@ -30,7 +30,23 @@ def _run_async(bar, fn, cb):
     threading.Thread(target=work, name="pipebar", daemon=True).start()
 
 
-LEVELS = (("proj", "Project"), ("seq", "Sequence"), ("shot", "Shot"), ("dept", "Dept"), ("task", "Task"))
+LEVELS = (("proj", "Project"), ("seq", "Seq / Ep"), ("shot", "Shot"), ("dept", "Dept"), ("task", "Task"))
+TIPS = {"proj": "Project", "seq": "Sequence / Episode: the folders inside the project",
+        "shot": "Shot: the folders inside the sequence / episode",
+        "dept": "Department: folders at the 3D level (3D, Comp, DMP, 2D…)", "task": "Task"}
+
+
+class _Combo(QComboBox):
+    """Al abrir la lista se vuelve a leer la carpeta: una carpeta recién creada aparece sin cambiar de proyecto."""
+    def __init__(self, on_open):
+        super().__init__()
+        self._on_open = on_open
+        self._reopening = False
+
+    def showPopup(self):
+        super().showPopup()
+        if not self._reopening:
+            self._on_open()
 
 
 class PipelineBar(QWidget):
@@ -46,9 +62,9 @@ class PipelineBar(QWidget):
         self._bridge = _Bridge(self)
         self._bridge.done.connect(lambda cb, r: cb(r))
         for key, ph in LEVELS:
-            cb = QComboBox()
+            cb = _Combo(lambda k=key: self._refresh(k))
             cb.setPlaceholderText(ph)
-            cb.setToolTip(ph if key != "dept" else "Department: folders at the 3D level (3D, Comp, DMP, 2D…)")
+            cb.setToolTip(TIPS[key])
             cb.activated.connect(lambda _, k=key: self._pick(k))
             cb.view().viewport().installEventFilter(self)     # botón del medio en la lista: en un tab nuevo
             cb.view().viewport().setProperty("pipe_level", key)
@@ -57,7 +73,7 @@ class PipelineBar(QWidget):
                 cb.setMinimumContentsLength(6)
                 cb.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
             else:
-                cb.setMinimumWidth({"proj": 60, "seq": 60, "shot": 80, "dept": 50, "task": 60}[key])
+                cb.setMinimumWidth({"proj": 60, "seq": 70, "shot": 80, "dept": 50, "task": 60}[key])
                 cb.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
                 cb.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
                 cb.setMinimumContentsLength(4)
@@ -85,7 +101,7 @@ class PipelineBar(QWidget):
             g.setHorizontalSpacing(6)
             g.setVerticalSpacing(3)
             for r, (key, ph) in enumerate(LEVELS):
-                l = QLabel(ph)
+                l = QLabel("Seq / Episode" if key == "seq" else ph)
                 l.setStyleSheet("color:#9d9d9d; font-size:8pt;")
                 g.addWidget(l, r, 0)
                 g.addWidget(self.cbs[key], r, 1)
@@ -181,7 +197,51 @@ class PipelineBar(QWidget):
             self.relabel()
             if self._pending_sync:
                 self.sync(self._pending_sync)
-        self._pending_sync = getattr(self, "_pending_sync", "")
+        self._pending_sync = getattr(self, "_pending_sync", "") or self._current_dir()
+        _run_async(self, work, done)
+
+    def _current_dir(self):
+        try:
+            return self.app.explorer_active.current_dir() or ""
+        except Exception:                      # todavía armando la ventana
+            return ""
+
+    def _items(self, key):
+        cb = self.cbs[key]
+        return [cb.itemData(i) for i in range(cb.count())]
+
+    def _refresh(self, key):
+        """Lista abierta: relee ese nivel en otro hilo y, si cambió (carpeta nueva, borrada, renombrada),
+        la actualiza sin perder lo elegido."""
+        p, s, sh, d, _t = self._vals()
+        pipe = self.pipe
+        need = {"proj": True, "seq": p, "shot": p and s, "dept": p and s and sh, "task": p and s and sh and d}
+        if not need[key]:
+            return
+
+        def work():
+            if key == "proj":
+                return pipe.projects() if pipe.available() else None
+            if key == "seq":
+                return pipe.sequences(p)
+            if key == "shot":
+                return pipe.shots(p, s)
+            if key == "dept":
+                return pipe.depts(p, s, sh)
+            return pipe.tasks(p, s, sh, d)
+
+        def done(items):
+            cb = self.cbs[key]
+            if items is None or self._vals()[:4] != (p, s, sh, d) or items == self._items(key):
+                return
+            was_open = cb.view().isVisible()
+            if was_open:
+                cb._reopening = True
+                cb.hidePopup()
+            self._fill(key, items, self._v(key))
+            if was_open:
+                cb.showPopup()
+                cb._reopening = False
         _run_async(self, work, done)
 
     def relabel(self):
@@ -416,7 +476,7 @@ class PipelineBar(QWidget):
             return
         add(f"Project  {p}", pipe.project_dir(p))
         if s:
-            add(f"Sequence  {s}", pipe.seq_dir(p, s))
+            add(f"Seq / Episode  {s}", pipe.seq_dir(p, s))
         if sh:
             m.addSeparator()
             add(f"Shot  {sh}", pipe.shot_dir(p, s, sh))

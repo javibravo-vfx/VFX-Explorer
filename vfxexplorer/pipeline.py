@@ -8,6 +8,7 @@ Se configura todo en VFX Explorer (ya no depende de the toolbar; su config se im
 
 import os
 import json
+import fnmatch
 
 STM_DIR = os.path.expanduser(os.path.join("~", ".studio-toolbar"))
 STM_CONFIG = os.path.join(STM_DIR, "pipeline_config.ini")
@@ -83,6 +84,16 @@ def parse_tasks(text):
     return out
 
 
+def match_any(name, patterns, project=""):
+    """¿name coincide con algún patrón? Comodines * ? [0-9], sin mayúsculas; {project} = el código del proyecto."""
+    n = name.lower()
+    for pat in patterns:
+        pat = pat.replace("{project}", project or "").replace("{PROJECT}", project or "").lower()
+        if fnmatch.fnmatchcase(n, pat):
+            return True
+    return False
+
+
 def _listdirs(path):
     try:
         with os.scandir(path) as it:
@@ -117,7 +128,31 @@ class Pipeline:
         return root or os.sep
 
     def seq_exclude(self):
-        return {s.strip().upper() for s in self.data.get("seq_exclude", "").split(",") if s.strip()}
+        return split_list(self.data.get("seq_exclude", ""))
+
+    # Filtros de Sequence / Episode y Shot (Settings › Pipeline): patrones separados por coma.
+    # «Show» vacío = todas las carpetas; «Hide» saca las que coincidan. Ej. Wanka: seq show «[0-9]*»,
+    # shot show «{project}_*». Otros estudios: «EP*», «shot*», «SQ*»… o vacío.
+    def _pats(self, key, default=""):
+        v = self.cfg[key]
+        return split_list(default if v is None else v)
+
+    def seq_show(self):
+        return self._pats("pipeline_seq_show")
+
+    def shot_show(self):
+        return self._pats("pipeline_shot_show")
+
+    def shot_hide(self):
+        return self._pats("pipeline_shot_hide")
+
+    @staticmethod
+    def _filter(dirs, show, hide, project):
+        if show:
+            dirs = [d for d in dirs if match_any(d, show, project)]
+        if hide:
+            dirs = [d for d in dirs if not match_any(d, hide, project)]
+        return dirs
 
     # ---------------- departamentos
     def departments(self):
@@ -296,14 +331,19 @@ class Pipeline:
         return os.path.join(self.base(), f"{self.prefix}{project}") if project else ""
 
     def sequences(self, project):
-        ex = self.seq_exclude()
-        return [d for d in _listdirs(self.project_dir(project)) if d[:1].isdigit() and d.upper() not in ex]
+        """Sequence / Episode: las carpetas del proyecto (según los filtros de Settings › Pipeline)."""
+        if not project:
+            return []
+        return self._filter(_listdirs(self.project_dir(project)), self.seq_show(), self.seq_exclude(), project)
 
     def seq_dir(self, project, seq):
         return os.path.join(self.project_dir(project), seq) if project and seq else ""
 
     def shots(self, project, seq):
-        return [d for d in _listdirs(self.seq_dir(project, seq)) if d.startswith(f"{project}_")]
+        """Shots: las carpetas de la sequence / episode (según los filtros de Settings › Pipeline)."""
+        if not (project and seq):
+            return []
+        return self._filter(_listdirs(self.seq_dir(project, seq)), self.shot_show(), self.shot_hide(), project)
 
     def shot_dir(self, project, seq, shot):
         return os.path.join(self.seq_dir(project, seq), shot) if project and seq and shot else ""

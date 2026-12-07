@@ -2,7 +2,7 @@ name: Build Windows
 
 on:
   push:
-    branches: [main, fast-startup-v2, fast-startup-beta11, fast-startup-beta12, fast-startup-beta13]
+    branches: [main, fast-startup-v2, fast-startup-beta11, fast-startup-beta12, fast-startup-beta13, beta-pipeline-flex]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
