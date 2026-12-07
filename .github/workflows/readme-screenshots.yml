@@ -1,0 +1,58 @@
+name: Capture README screenshots
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/readme-screenshots.yml'
+      - 'scripts/capture_readme.py'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  capture:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download the released portable viewer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --pattern 'VFXExplorer_*_Windows_x64_Portable.zip' --dir .
+          if ($LASTEXITCODE -ne 0) { throw "Release download failed" }
+          $zip = Get-ChildItem -File -Filter 'VFXExplorer_*_Windows_x64_Portable.zip' | Select-Object -First 1
+          if (-not $zip) { throw "Portable ZIP missing" }
+          Expand-Archive $zip.FullName -DestinationPath screenshot-app -Force
+          python -m pip install numpy==2.5.5 OpenImageIO==3.2.3.0 Pillow==11.3.0 pywin32
+          if ($LASTEXITCODE -ne 0) { throw "Demo dependencies failed" }
+      - name: Create demo media and capture real app windows
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem screenshot-app -Recurse -Filter VFXExplorer.exe | Select-Object -First 1
+          if (-not $exe) { throw "Portable exe missing" }
+          python scripts/capture_readme.py $exe.FullName
+          if ($LASTEXITCODE -ne 0) { throw "Capture failed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: actual-readme-screenshots
+          path: docs/screenshots/*.jpg
+          if-no-files-found: error
+      - name: Publish real screenshots
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots/file-explorer-vfx.jpg docs/screenshots/vfx-library-player.jpg
+          git diff --cached --quiet && exit 0
+          git commit -m "docs: refresh real VFX Explorer screenshots"
+          git pull --rebase origin main
+          git push origin HEAD:main
