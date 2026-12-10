@@ -3503,6 +3503,14 @@ class MainWindow(QMainWindow):
                     self.lib.path_moved(e.key(), nd.key(), nd.ref())
                 self.save_soon()
             srcs = {os.path.dirname(p) for p in paths}
+            added = [os.path.basename(d) for d in rename_map.values()] if rename_map else \
+                [os.path.basename(p.rstrip("\\/")) for p in paths]
+            for p in self.all_panes:             # carpetas de red: que lo pegado aparezca ya, no a los 10 s
+                p.expect_changes(dest, added=added)
+                if op == "move":
+                    for sd in srcs:
+                        p.expect_changes(sd, gone=[os.path.basename(x.rstrip("\\/")) for x in paths
+                                                   if same_path(os.path.dirname(x), sd)])
             if rename_map:                       # quedan seleccionadas las copias nuevas
                 for p in self.all_panes:
                     if p.isVisible() and same_path(p.current_dir() or "", dest):

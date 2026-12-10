@@ -530,8 +530,12 @@ def group_files(dirpath, files, collapse=True):
 HIDDEN_NAMES = {"thumbs.db", "desktop.ini", "@eadir", "#recycle", "$recycle.bin", "system volume information"}
 
 
-def scan_dir(path, show_hidden=False, collapse=True):
+def scan_dir(path, show_hidden=False, collapse=True, hint=None):
+    """hint = ({nombres recién pegados}, {nombres recién movidos a otro lado}): Windows guarda unos segundos
+    el listado de las carpetas de red (SMB) y justo después de pegar puede devolver el viejo. Esos pocos
+    nombres se confirman uno por uno contra el disco; el resto del listado no cambia."""
     dirs, files = [], []
+    seen = set()
     with os.scandir(path) as it:
         for de in it:
             name = de.name
@@ -546,8 +550,27 @@ def scan_dir(path, show_hidden=False, collapse=True):
                                       mtime=st.st_mtime))
                 else:
                     files.append((name, st.st_size, st.st_mtime))
+                seen.add(name.lower())
             except OSError:
                 continue
+    if hint:
+        added, gone = hint
+        for name in added or ():
+            if name.lower() in seen:
+                continue
+            try:
+                st = os.stat(os.path.join(path, name))
+            except OSError:
+                continue
+            if os.path.isdir(os.path.join(path, name)):
+                dirs.append(Entry(kind="dir", dirpath=path, name=name, path=os.path.join(path, name), mtime=st.st_mtime))
+            else:
+                files.append((name, st.st_size, st.st_mtime))
+        g = {n.lower() for n in gone or ()}
+        if g:
+            g = {n for n in g if not os.path.lexists(os.path.join(path, n))}
+            dirs = [d for d in dirs if d.name.lower() not in g]
+            files = [f for f in files if f[0].lower() not in g]
     # notas de review del visor (imagen.jpg.review.json): no se listan; la imagen lleva la marquita
     reviews = {f[0][:-len(REVIEW_SUFFIX)].lower() for f in files if f[0].lower().endswith(REVIEW_SUFFIX)}
     if reviews and not show_hidden:

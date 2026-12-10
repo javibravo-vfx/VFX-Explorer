@@ -2,6 +2,7 @@
 """Panel de archivos: pestañas, breadcrumb, búsqueda, grilla/lista y drag & drop."""
 
 import os
+import time
 
 from PySide6.QtCore import (Qt, Signal, QSize, QTimer, QEvent, QItemSelectionModel, QItemSelection, QRect, QPersistentModelIndex,
                             QModelIndex, QRectF, QPointF, QPoint, QThread)
@@ -1938,10 +1939,29 @@ class FilePane(QFrame):
         self.gen += 1
         self._set_status("Reading…")
         w = ScanWorker(self.gen, self.tab_path(), bool(self.app.cfg["show_hidden"]),
-                       collapse=bool(self.app.cfg["collapse_seqs"]))
+                       collapse=bool(self.app.cfg["collapse_seqs"]), hint=self._paste_hint())
         w.done.connect(self._scan_done)
         self._track(w)
         w.start()
+
+    def expect_changes(self, folder, added=(), gone=()):
+        """Después de pegar / mover: estos nombres tienen que aparecer (o irse) en el próximo listado de
+        esa carpeta, aunque Windows devuelva unos segundos el listado guardado de una carpeta de red."""
+        h = getattr(self, "_hints", {})
+        k = norm_key(folder)
+        a, g, _ = h.get(k, (set(), set(), 0))
+        h[k] = (a | set(added), (g | set(gone)) - set(added), time.monotonic() + 30)
+        self._hints = h
+
+    def _paste_hint(self):
+        h = getattr(self, "_hints", None)
+        if not h:
+            return None
+        now = time.monotonic()
+        for k in [k for k, v in h.items() if v[2] < now]:
+            del h[k]
+        v = h.get(norm_key(self.tab_path() or ""))
+        return (v[0], v[1]) if v else None
 
     def _track(self, w):
         self.workers.add(w)

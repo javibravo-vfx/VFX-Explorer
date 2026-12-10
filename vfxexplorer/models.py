@@ -489,13 +489,14 @@ class EntryProxy(QSortFilterProxyModel):
 class ScanWorker(QThread):
     done = Signal(int, str, object, str)
 
-    def __init__(self, gen, path, show_hidden, collapse=True):
+    def __init__(self, gen, path, show_hidden, collapse=True, hint=None):
         super().__init__()
         self.gen, self.path, self.show_hidden, self.collapse = gen, path, show_hidden, collapse
+        self.hint = hint
 
     def run(self):
         try:
-            self.done.emit(self.gen, self.path, scan_dir(self.path, self.show_hidden, self.collapse), "")
+            self.done.emit(self.gen, self.path, scan_dir(self.path, self.show_hidden, self.collapse, self.hint), "")
         except Exception as ex:
             self.done.emit(self.gen, self.path, [], str(ex))
 

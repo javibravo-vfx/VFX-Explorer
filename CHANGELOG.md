@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.68.2
+
+- Paste on network folders (NAS): what you paste or move shows up right away. Windows keeps the listing of a network folder for a few seconds, so the new files could take up to 10 s to appear. The app now checks only the pasted names one by one. Nothing else is read again and there is no extra polling.
+
 ## 0.68.1
 
 - Details view: selection rectangle like Windows 11. Dragging from the name (or from rows already selected) moves the files; dragging from the rest of a row or from the empty area draws a visible rectangle and selects the rows it covers. It scrolls by itself at the edges, and Ctrl adds to the selection.

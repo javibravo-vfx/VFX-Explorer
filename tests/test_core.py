@@ -363,6 +363,32 @@ def test_rule_editor_roundtrip():
     assert parse_rules(rows_to_text(nr, False)) == parse_rules(DEFAULT_NAME_RULES)
 
 
+def test_scan_hint_after_paste(tmp):
+    """Carpeta de red con el listado viejo guardado: lo recién pegado aparece igual y lo movido se va."""
+    import vfxexplorer.core as C
+    d = os.path.join(tmp, "smb")
+    os.makedirs(d)
+    for n in ("keep.nk", "moved.nk"):
+        open(os.path.join(d, n), "w").close()
+    real = os.scandir
+    old = list(real(d))                                    # el listado «guardado» antes de pegar/mover
+    os.remove(os.path.join(d, "moved.nk"))
+    open(os.path.join(d, "pasted.nk"), "w").close()
+
+    class Stale:
+        def __enter__(self):
+            return iter(old)
+
+        def __exit__(self, *a):
+            pass
+    C.os.scandir = lambda p: Stale()
+    try:
+        got = sorted(e.name for e in C.scan_dir(d, hint=({"pasted.nk"}, {"moved.nk"})))
+    finally:
+        C.os.scandir = real
+    assert got == ["keep.nk", "pasted.nk"], got
+
+
 if __name__ == "__main__":
     from PySide6.QtCore import QCoreApplication
     app = QCoreApplication([])
