@@ -3,12 +3,12 @@
 
 import os
 
-from PySide6.QtCore import (Qt, Signal, QSize, QTimer, QEvent, QItemSelectionModel, QRect, QPersistentModelIndex,
+from PySide6.QtCore import (Qt, Signal, QSize, QTimer, QEvent, QItemSelectionModel, QItemSelection, QRect, QPersistentModelIndex,
                             QModelIndex, QRectF, QPointF, QPoint, QThread)
 from PySide6.QtGui import QKeySequence, QShortcut, QCursor, QPainter, QPainterPath, QColor, QPen, QFont
 from PySide6.QtWidgets import (QSizePolicy, QFrame, QVBoxLayout, QHBoxLayout, QTabBar, QToolButton, QLineEdit, QComboBox,
                                QCheckBox, QListView, QTreeView, QStackedWidget, QAbstractItemView, QHeaderView,
-                               QLabel, QMenu, QWidget)
+                               QLabel, QMenu, QWidget, QRubberBand)
 
 from .startup_trace import add_page
 from .core import IS_WIN, FILTERS, parse_query, norm_key, same_path, THISPC, IMAGE_EXTS, reachable
@@ -298,6 +298,136 @@ class ListView(_ViewMixin, QTreeView):
         p.setPen(QColor("#2c2c2c"))
         p.drawLine(rect.right(), rect.top(), rect.right(), rect.bottom())
         p.restore()
+
+
+    # ---- selección con rectángulo, como Windows 11: sobre el nombre (o una fila ya elegida) se arrastra
+    # para mover; en el resto de la fila o en el espacio vacío, se dibuja un rectángulo de selección
+    _band = None
+
+    def _on_name(self, ix, pos):
+        """¿El clic cae sobre el ícono + texto del nombre (no en el resto de la fila)?"""
+        r = self.visualRect(ix.siblingAtColumn(0))
+        if pos.x() < r.left():
+            return False
+        text = ix.siblingAtColumn(0).data(Qt.DisplayRole) or ""
+        w = self.iconSize().width() + 10 + self.fontMetrics().horizontalAdvance(str(text)) + 8
+        return pos.x() <= min(r.right(), r.left() + w)
+
+    def _row_at_y(self, y):
+        """Fila a esa altura del viewport (debajo de la última = rowCount: espacio vacío)."""
+        m = self.model()
+        n = m.rowCount() if m is not None else 0
+        if not n:
+            return 0
+        vr = self.viewport().rect()
+        if y < 0:
+            top = self.indexAt(QPoint(1, 1))
+            return top.row() if top.isValid() else 0
+        yy = min(y, vr.bottom() - 1)
+        ix = self.indexAt(QPoint(max(1, vr.width() // 2), yy))
+        if ix.isValid():
+            return ix.row()
+        return n                                    # debajo de la última fila
+
+    def mousePressEvent(self, ev):
+        if ev.button() == Qt.LeftButton and not (ev.modifiers() & Qt.ShiftModifier):
+            pos = ev.position().toPoint()
+            ix = self.indexAt(pos)
+            sm = self.selectionModel()
+            drag_item = ix.isValid() and (self._on_name(ix, pos) or sm.isRowSelected(ix.row(), ix.parent()))
+            if not drag_item:
+                self.pane.focused.emit(self.pane)
+                self.setFocus(Qt.MouseFocusReason)
+                ctrl = bool(ev.modifiers() & Qt.ControlModifier)
+                self._band_base = sm.selection() if ctrl else None
+                row = self._row_at_y(pos.y())
+                n = self.model().rowCount() if self.model() is not None else 0
+                off = pos.y() - self.visualRect(self.model().index(row, 0)).top() if row < n else 0
+                self._band = {"row": row, "off": off, "x": pos.x(), "cur": pos, "press": pos}
+                if not hasattr(self, "_rb"):
+                    self._rb = QRubberBand(QRubberBand.Rectangle, self.viewport())
+                    self._band_timer = QTimer(self)
+                    self._band_timer.setInterval(30)
+                    self._band_timer.timeout.connect(self._band_autoscroll)
+                self._band_update()                  # clic simple en la fila: queda elegida (fondo: nada)
+                if row < n:
+                    sm.setCurrentIndex(self.model().index(row, 0), QItemSelectionModel.NoUpdate)
+                self._band_timer.start()
+                return
+        super().mousePressEvent(ev)
+
+    def mouseDoubleClickEvent(self, ev):
+        ix = self.indexAt(ev.position().toPoint())
+        if ev.button() == Qt.LeftButton and ix.isValid() and not self._on_name(ix, ev.position().toPoint()):
+            self.activated.emit(ix)                  # doble clic fuera del nombre también abre
+            return
+        super().mouseDoubleClickEvent(ev)
+
+    def _band_origin_y(self):
+        b = self._band
+        m = self.model()
+        n = m.rowCount() if m is not None else 0
+        if b["row"] < n:
+            return self.visualRect(m.index(b["row"], 0)).top() + b["off"]
+        if n:
+            return self.visualRect(m.index(n - 1, 0)).bottom() + 1 + max(0, b["press"].y() - b["press"].y())
+        return b["press"].y()
+
+    def _band_update(self):
+        b = self._band
+        pos = b["cur"]
+        vr = self.viewport().rect()
+        oy = b["press"].y() if b["row"] >= (self.model().rowCount() if self.model() is not None else 0) \
+            else self._band_origin_y()
+        rect = QRect(QPoint(b["x"], oy), pos).normalized()
+        if (pos - b["press"]).manhattanLength() >= 3:
+            self._rb.setGeometry(rect.intersected(vr.adjusted(0, -2, 0, 2)))
+            self._rb.show()
+        m = self.model()
+        n = m.rowCount() if m is not None else 0
+        sel = QItemSelection()
+        if n:
+            a, c = b["row"], self._row_at_y(pos.y() if pos.y() <= vr.bottom() else vr.bottom() + 1)
+            if pos.y() > vr.bottom():                # más abajo del panel: la última fila visible
+                last = self.indexAt(QPoint(1, vr.bottom() - 1))
+                c = last.row() if last.isValid() else n
+            lo, hi = min(a, c), min(max(a, c), n - 1)
+            if not (a >= n and c >= n) and lo <= hi:
+                sel.select(m.index(lo, 0), m.index(hi, m.columnCount() - 1))
+        if self._band_base is not None:
+            sel.merge(self._band_base, QItemSelectionModel.Select)
+        self.selectionModel().select(sel, QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows)
+
+    def _band_autoscroll(self):
+        if not self._band:
+            self._band_timer.stop()
+            return
+        y = self._band["cur"].y()
+        h = self.viewport().height()
+        sb = self.verticalScrollBar()
+        step = -((-y) // 12 + 1) if y < 0 else ((y - h) // 12 + 1) if y > h else 0
+        if step:
+            sb.setValue(sb.value() + (step if self.verticalScrollMode() == QAbstractItemView.ScrollPerItem
+                                      else step * 8))
+            self._band_update()
+
+    def mouseMoveEvent(self, ev):
+        if self._band is not None:
+            self._band["cur"] = ev.position().toPoint()
+            self._band_update()
+            return
+        super().mouseMoveEvent(ev)
+
+    def mouseReleaseEvent(self, ev):
+        if self._band is not None and ev.button() == Qt.LeftButton:
+            self._band = None
+            self._band_timer.stop()
+            self._rb.hide()
+            sel = self.selectionModel().selectedRows()
+            if sel:                                   # el teclado sigue desde la primera elegida
+                self.selectionModel().setCurrentIndex(sel[0], QItemSelectionModel.NoUpdate)
+            return
+        super().mouseReleaseEvent(ev)
 
 
 class TabCloseButton(QToolButton):

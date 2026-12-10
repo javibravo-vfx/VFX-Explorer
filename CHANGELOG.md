@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.68.1
+
+- Details view: selection rectangle like Windows 11. Dragging from the name (or from rows already selected) moves the files; dragging from the rest of a row or from the empty area draws a visible rectangle and selects the rows it covers. It scrolls by itself at the edges, and Ctrl adds to the selection.
+- Details view: clicking the empty area deselects; double click anywhere on a row opens it.
+
 ## 0.68.0
 
 - Pipeline works with any studio's naming. Sequence / Episode lists every folder inside the project and Shot lists every folder inside the sequence/episode (`EP01`, `SQ010`, `shot 01`, `SH010`…). Before, sequences had to start with a number and shots with `PROJECT_`.
