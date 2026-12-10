@@ -6,7 +6,8 @@ import os
 
 from PySide6.QtCore import Qt, QSize, QRect, Signal, QMimeData, QUrl
 from PySide6.QtGui import QPainter, QColor, QPen
-from PySide6.QtWidgets import QListWidget, QStyledItemDelegate, QAbstractItemView, QStyle, QToolButton
+from PySide6.QtWidgets import (QListWidget, QStyledItemDelegate, QAbstractItemView, QStyle, QToolButton,
+                               QStyleOptionViewItem)
 
 ROLE_PATH = Qt.UserRole
 ROLE_SYS = Qt.UserRole + 1       # escritorio, descargas… (de Windows)
@@ -34,6 +35,64 @@ def tab_mime(path):
     return md
 
 
+ROLE_META = Qt.UserRole + 20     # Workspace Pin de File Explorer: {"status": clave, "pct": 0..100}
+
+# estados de un Workspace Pin (nombres de ShotGrid / ftrack); (clave, nombre, color)
+PIN_STATUSES = (
+    ("not_started", "Not started", "#8a8f98"),
+    ("waiting", "Waiting", "#a78bfa"),
+    ("in_progress", "In progress", "#4cc2ff"),
+    ("review", "Review", "#f5d90a"),
+    ("retake", "Retake", "#ff6b6b"),
+    ("on_hold", "On hold", "#5f6368"),
+    ("approved", "Approved", "#3ecf8e"),
+    ("delivered", "Delivered", "#2e9e6a"),
+)
+PIN_STATUS = {k: (n, c) for k, n, c in PIN_STATUSES}
+PIN_PCTS = (0, 25, 50, 75, 100)
+
+
+def paint_pin_meta(p, rect, meta, right_pad=30, left=None):
+    """Estado (pastilla a la derecha, antes del clavito) y % hecho (barrita finita abajo) de un pin.
+    Devuelve el x donde empieza la pastilla (para no tapar el nombre) o None."""
+    if not meta:
+        return None
+    st = PIN_STATUS.get(meta.get("status") or "")
+    pct = meta.get("pct")
+    p.save()
+    p.setRenderHint(QPainter.Antialiasing)
+    x0 = None
+    color = QColor(st[1]) if st else QColor("#4cc2ff")
+    if st:
+        f = p.font()
+        f.setPointSizeF(max(6.5, f.pointSizeF() * 0.78))
+        p.setFont(f)
+        fm = p.fontMetrics()
+        w = fm.horizontalAdvance(st[0]) + 12
+        h = fm.height() + 2
+        r = QRect(rect.right() - right_pad - w, rect.center().y() - h // 2 - 1, w, h)
+        bg = QColor(color)
+        bg.setAlpha(46)
+        p.setPen(Qt.NoPen)
+        p.setBrush(bg)
+        p.drawRoundedRect(r, h / 2, h / 2)
+        p.setPen(color)
+        p.drawText(r, Qt.AlignCenter, st[0])
+        x0 = r.left()
+    if pct is not None:
+        lx = (left if left is not None else rect.left() + 30)
+        rx = rect.right() - right_pad
+        y = rect.bottom() - 1
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#2f3136"))
+        p.drawRoundedRect(QRect(lx, y, max(1, rx - lx), 2), 1, 1)
+        if pct > 0:
+            p.setBrush(color)
+            p.drawRoundedRect(QRect(lx, y, max(2, int((rx - lx) * min(100, pct) / 100)), 2), 1, 1)
+    p.restore()
+    return x0
+
+
 class QuickDelegate(QStyledItemDelegate):
     def __init__(self, view, pin_icon, wspin_icon=None):
         super().__init__(view)
@@ -58,11 +117,21 @@ class QuickDelegate(QStyledItemDelegate):
         if index.data(ROLE_HIDDEN):
             p.save()
             p.setOpacity(0.4)
-        super().paint(p, option, index)
+        meta = index.data(ROLE_META)
+        full = QRect(option.rect)
+        if meta and meta.get("status") in PIN_STATUS:     # el nombre no pasa por debajo de la pastilla
+            option = QStyleOptionViewItem(option)
+            option.rect = option.rect.adjusted(0, 0, -(30 + self.view.fontMetrics().horizontalAdvance(
+                PIN_STATUS[meta["status"]][0]) * 0.8 + 18), 0)
+            super().paint(p, option, index)
+        else:
+            super().paint(p, option, index)
         if index.data(ROLE_HIDDEN):
             p.restore()
+        if meta:
+            paint_pin_meta(p, full, meta, right_pad=30, left=full.left() + 34)
         if index.data(ROLE_PATH) and not index.data(ROLE_SYS) and not index.data(ROLE_HIDDEN):
-            r = option.rect
+            r = full
             hover = option.state & QStyle.State_MouseOver
             p.save()
             p.setOpacity(1.0 if hover else 0.55)

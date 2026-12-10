@@ -1,7 +1,11 @@
 # Changelog
 
-## 0.68.2
+## 0.69.0
 
+- File Explorer Workspace Pins: right click › Status and › % done, under the folder color.
+- Statuses: Not started, Waiting, In progress, Review, Retake, On hold, Approved and Delivered, each with its own color.
+- % done goes in steps of 0 / 25 / 50 / 75 / 100. Approved and Delivered set 100 % by themselves.
+- The pin shows the status as a small label and the progress as a thin bar under its name. A pin without them looks as before. They are saved in the workspace.
 - Paste on network folders (NAS): what you paste or move shows up right away. Windows keeps the listing of a network folder for a few seconds, so the new files could take up to 10 s to appear. The app now checks only the pasted names one by one. Nothing else is read again and there is no extra polling.
 
 ## 0.68.1

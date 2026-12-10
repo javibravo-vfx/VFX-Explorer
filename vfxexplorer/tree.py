@@ -300,6 +300,19 @@ class _LibDelegate(QStyledItemDelegate):
         s = super().sizeHint(option, index)
         return QSize(s.width(), max(s.height(), 24))
 
+    def paint(self, p, option, index):
+        meta = index.data(Qt.UserRole + 16)        # Workspace Pin con estado: el nombre termina antes de la pastilla
+        if meta and meta.get("status"):
+            from .quicklist import PIN_STATUS
+            st = PIN_STATUS.get(meta["status"])
+            if st:
+                from PySide6.QtWidgets import QStyleOptionViewItem
+                option = QStyleOptionViewItem(option)
+                view = self.parent()
+                right = view.viewport().width() - 30 - int(view.fontMetrics().horizontalAdvance(st[0]) * 0.8) - 18
+                option.rect.setRight(min(option.rect.right(), right))
+        super().paint(p, option, index)
+
 
 class LibTree(_LinedMixin, QTreeWidget):
     """Árbol de la VFX Library: mismas líneas que el de carpetas pero con su propio color (violeta)."""
@@ -841,6 +854,7 @@ class _WinQuickMixin(RightDragMixin):
     ROLE_REAL = Qt.UserRole + 13         # el nombre real de la carpeta (si se renombró aquí)
     ROLE_PH = Qt.UserRole + 14           # «Drop Workspace Pins here» (el lugar, sin pins todavía)
     ROLE_HIDDEN = Qt.UserRole + 15       # carpeta de Windows oculta (con el ojito prendido se ve atenuada)
+    ROLE_META = Qt.UserRole + 16         # Workspace Pin: estado y % hecho
 
     def __init__(self, app, **kw):
         self._quick_specs = []
@@ -946,6 +960,7 @@ class _WinQuickMixin(RightDragMixin):
                 it.setData(0, self.ROLE_QUICK, True)
                 it.setData(0, self.ROLE_ISFILE, bool(sp.get("isfile")))
                 it.setData(0, self.ROLE_PIN, sp.get("pin") or "")
+                it.setData(0, self.ROLE_META, sp.get("meta") or None)
                 it.setToolTip(0, sp["path"])
                 it.setChildIndicatorPolicy(QTreeWidgetItem.DontShowIndicator)
                 if sp.get("hidden"):                    # oculto (se ve atenuado con el ojito prendido)
@@ -976,6 +991,12 @@ class _WinQuickMixin(RightDragMixin):
                                      "#4cc2ff" if pin == "wspin" else "#9d9d9d")
             r = opt.rect
             p.drawPixmap(self.viewport().width() - 24, r.center().y() - 7, g.pixmap(14, 14))
+            meta = index.data(self.ROLE_META)
+            if meta:
+                from .quicklist import paint_pin_meta
+                vr = self.visualRect(index)
+                full = QRect(vr.left(), r.top(), self.viewport().width() - vr.left(), r.height())
+                paint_pin_meta(p, full, meta, right_pad=30, left=vr.left() + 24)
 
     # ---------------- soltar carpetas / pestañas arriba: Quick access (entre los que ya están)
     _qdrop = None                 # (zona "quick" | "wspin", y de la rayita, índice en Quick access)

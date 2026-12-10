@@ -29,7 +29,7 @@ from .tree import FolderTree, MiniTree, WinNavTree, WinBonsaiTree
 from .dirsize import DirSizeManager
 from .library_ui import LibraryPage, LibrarySidebar
 from .pipebar import PipelineBar
-from .quicklist import QuickList, DropTabButton
+from .quicklist import QuickList, DropTabButton, ROLE_META
 from .tagbar import QuickTagBar
 from . import fileops
 
@@ -125,6 +125,21 @@ class _MiddleTabs(QObject):
             return
         pane.add_tab(path, activate=False)
         w.status.setText(f"Opened in a new tab: {os.path.basename(path.rstrip(chr(92) + '/')) or path}")
+
+
+def _dot_icon(color, size=10):
+    """Circulito de color para los menús (estado de un pin)."""
+    from PySide6.QtGui import QPainter, QIcon
+    pm = QPixmap(size * 2, size * 2)
+    pm.setDevicePixelRatio(2)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(color))
+    p.drawEllipse(0, 0, size, size)
+    p.end()
+    return QIcon(pm)
 
 
 class ElideLabel(QLabel):
@@ -4182,6 +4197,7 @@ class MainWindow(QMainWindow):
         for x in (w or {}).get("pins", []):
             it = self._pin_item(x, names)
             it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsDragEnabled | Qt.ItemIsEditable)
+            it.setData(ROLE_META, self.pin_meta(self._pin_path(x)))
             self.wpins.addItem(it)
         if not (w or {}).get("pins"):
             it = QListWidgetItem("Drop folders or files here: only this workspace sees them")
@@ -4210,6 +4226,7 @@ class MainWindow(QMainWindow):
             for x in pins:
                 it = self._pin_item(x, names)
                 it.setData(Qt.UserRole + 5, True)
+                it.setData(ROLE_META, self.pin_meta(self._pin_path(x)))
                 it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsEditable)
                 F.addItem(it)
         F.blockSignals(False)
@@ -4233,7 +4250,8 @@ class MainWindow(QMainWindow):
             specs.append({"text": it.text(), "icon": it.icon(), "path": p, "isfile": bool(it.data(Qt.UserRole + 6)),
                           "hidden": bool(it.data(ROLE_HIDDEN)),
                           "pin": "wspin" if it.data(ROLE_WSPIN) else ("" if it.data(ROLE_SYS) else "pin"),
-                          "sys": it.data(ROLE_SYS) or "", "real": it.data(Qt.UserRole + 4) or ""})
+                          "sys": it.data(ROLE_SYS) or "", "real": it.data(Qt.UserRole + 4) or "",
+                          "meta": it.data(ROLE_META) if it.data(ROLE_WSPIN) else None})
         if not any(sp and sp.get("pin") == "pin" for sp in specs):
             # sin accesos propios todavía: un lugar bien visible para soltar carpetas (debajo de las de Windows)
             at = next((i for i, sp in enumerate(specs) if sp and sp.get("pin") == "wspin"), len(specs))
@@ -4360,6 +4378,8 @@ class MainWindow(QMainWindow):
             hid = sysk in (self.cfg["hidden_sys"] or [])
             m.addAction(self.icons.eye(16, on=hid), "Show" if hid else "Hide", lambda: self._toggle_sys(sysk))
         elif pin == "wspin":
+            if not isf:
+                self._pin_status_menus(m, p)
             def unpin_ws():
                 w = self._ws_entry()
                 if w is not None:
@@ -4497,6 +4517,8 @@ class MainWindow(QMainWindow):
             m.addAction("Open", lambda: self.open_in_explorer(p))
             m.addAction("Open in new tab", lambda: self.open_in_explorer(p, new_tab=True))
             self._color_menu(m, [dir_target(p)])
+            if lw is not self.lib_wpins:
+                self._pin_status_menus(m, p)
         m.addSeparator()
 
         def remove():
@@ -4508,6 +4530,57 @@ class MainWindow(QMainWindow):
         self._quick_rename_actions(m, lw, it, p)
         m.addAction("Unpin from this workspace", remove)
         m.exec(lw.viewport().mapToGlobal(pos))
+
+    # ---------------- estado y % hecho de los Workspace Pins (File Explorer)
+    def pin_meta(self, path):
+        w = self._ws_entry()
+        d = ((w or {}).get("pin_meta") or {}).get(norm_key(path))
+        return dict(d) if d else None
+
+    def set_pin_meta(self, path, status=False, pct=False):
+        """status / pct: False = no tocar, None = sacar. Approved y Delivered ponen el 100 %."""
+        w = self._ws_entry()
+        if w is None:
+            return
+        allm = w.setdefault("pin_meta", {})
+        k = norm_key(path)
+        d = dict(allm.get(k) or {})
+        if status is not False:
+            if status:
+                d["status"] = status
+                if status in ("approved", "delivered"):
+                    d["pct"] = 100
+            else:
+                d.pop("status", None)
+        if pct is not False:
+            if pct is None:
+                d.pop("pct", None)
+            else:
+                d["pct"] = int(pct)
+        if d:
+            allm[k] = d
+        else:
+            allm.pop(k, None)
+        self.cfg.save()
+        self._qa_refresh()
+
+    def _pin_status_menus(self, m, p):
+        from .quicklist import PIN_STATUSES, PIN_PCTS
+        cur = self.pin_meta(p) or {}
+        sm = m.addMenu("Status")
+        for k, name, color in PIN_STATUSES:
+            a = sm.addAction(_dot_icon(color), name, lambda k=k: self.set_pin_meta(p, status=k))
+            a.setCheckable(True)
+            a.setChecked(cur.get("status") == k)
+        sm.addSeparator()
+        sm.addAction("No status", lambda: self.set_pin_meta(p, status=None)).setEnabled(bool(cur.get("status")))
+        pm = m.addMenu("% done")
+        for n in PIN_PCTS:
+            a = pm.addAction(f"{n} %", lambda n=n: self.set_pin_meta(p, pct=n))
+            a.setCheckable(True)
+            a.setChecked(cur.get("pct") == n)
+        pm.addSeparator()
+        pm.addAction("No progress", lambda: self.set_pin_meta(p, pct=None)).setEnabled("pct" in cur)
 
     def _pin_ws_action(self, m, paths):
         """«Pin to Workspace Pins» en los menús, si hay un workspace (no Default) activo."""
