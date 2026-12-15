@@ -13,6 +13,29 @@ from vfxexplorer import imaging, startup_trace
 
 
 class StartupTests(unittest.TestCase):
+    def test_pipeline_placeholder_widths(self):
+        from types import SimpleNamespace
+        from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionComboBox
+        from vfxexplorer.widgets import Icons
+        from vfxexplorer.pipebar import PipelineBar
+        app = QApplication.instance() or QApplication([])
+        with patch.object(PipelineBar, "reload"):
+            bar = PipelineBar(SimpleNamespace(icons=Icons(), pipeline=None))
+        bar.setStyleSheet("QComboBox {border:1px solid gray; padding:4px 8px;}"
+                          "QComboBox::drop-down {border:none; width:20px;}")
+        bar.show()
+        for width in (704, 620, bar.minimumSizeHint().width()):
+            bar.resize(width, 34)
+            app.processEvents()
+            for cb in bar.cbs.values():
+                option = QStyleOptionComboBox()
+                cb.initStyleOption(option)
+                rect = cb.style().subControlRect(QStyle.CC_ComboBox, option,
+                                                 QStyle.SC_ComboBoxEditField, cb)
+                label = cb.placeholderText()
+                self.assertGreaterEqual(rect.width(), cb.fontMetrics().horizontalAdvance(label) + 4, label)
+        bar.close()
+
     def test_address_bar_overflow(self):
         from PySide6.QtWidgets import QApplication
         from vfxexplorer.widgets import BreadcrumbBar, path_segments

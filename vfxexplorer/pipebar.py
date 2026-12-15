@@ -73,7 +73,11 @@ class PipelineBar(QWidget):
                 cb.setMinimumContentsLength(6)
                 cb.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
             else:
-                cb.setMinimumWidth({"proj": 60, "seq": 70, "shot": 80, "dept": 50, "task": 60}[key])
+                # Fusion reserves 20 px for an invisible arrow. The whole field
+                # opens the popup, so give that space back to the text.
+                cb.setStyleSheet("QComboBox {padding:4px 6px;} QComboBox::drop-down {width:0px;}")
+                cb.setMinimumWidth(max({"proj": 60, "seq": 76, "shot": 80, "dept": 52, "task": 60}[key],
+                                       cb.fontMetrics().horizontalAdvance(ph) + 22))
                 cb.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
                 cb.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
                 cb.setMinimumContentsLength(4)
@@ -111,16 +115,16 @@ class PipelineBar(QWidget):
         else:
             lay = QHBoxLayout(self)
             lay.setContentsMargins(4, 0, 4, 0)
-            lay.setSpacing(4)
+            lay.setSpacing(2)
             lbl = QLabel("PIPELINE")
             lbl.setStyleSheet("color:#4cc2ff; font-weight:bold; font-size:8pt; letter-spacing:1px;")
             lay.addWidget(lbl)
-            lay.addSpacing(6)
+            lay.addSpacing(4)
             stretch = {"proj": 3, "seq": 2, "shot": 4, "dept": 2, "task": 3}
             for n, (key, _) in enumerate(LEVELS):
                 if n:
                     d = QLabel("›")
-                    d.setStyleSheet("color:#5f6368; font-size:13pt; padding:0 2px 2px 2px;")
+                    d.setStyleSheet("color:#5f6368; font-size:13pt; padding:0 1px 2px 1px;")
                     lay.addWidget(d)
                 lay.addWidget(self.cbs[key], stretch[key])
             lay.addSpacing(4)
