@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.69.3
+
+- The address bar now keeps folder names whole and puts earlier folders in a clickable ellipsis menu when space runs out.
+- The horizontal Pipeline bar makes better use of the space inside each field so Seq / Ep and Dept stay readable in narrower windows.
+
 ## 0.69.2
 
 - Fixed a crash in Hover Box when a folder refresh or sort invalidated the item under the pointer before the delayed preview opened.
