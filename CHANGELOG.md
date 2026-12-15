@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.69.1
+
+- Fixed cut and paste in grouped views and kept automatic refresh from bringing back stale network folder listings.
+- File transfers show progress during preparation and count items for same-drive moves. Large sequences send fewer UI updates.
+- WinRAR, 7-Zip and Bandizip now use their native progress windows. VFX Explorer refreshes the affected folders when the process exits.
+
 ## 0.69.0
 
 - File Explorer Workspace Pins: right click › Status and › % done, under the folder color.
