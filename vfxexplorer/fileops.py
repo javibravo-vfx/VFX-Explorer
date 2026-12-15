@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import ctypes
+import time
 
 from PySide6.QtCore import QThread, Signal, QMimeData, QUrl, QFile
 
@@ -357,7 +358,7 @@ def validate_transfer(sources, dest_dir, op):
 
 
 class FileOpWorker(QThread):
-    progress = Signal(object, object, str)   # bytes hechos, bytes totales, archivo actual
+    progress = Signal(object, object, str)   # bytes o elementos, total, archivo actual
     done = Signal(int, list, bool)           # ok, errores, cancelado
 
     def __init__(self, op, sources, dest_dir, overwrite, rename_map=None):
@@ -369,6 +370,16 @@ class FileOpWorker(QThread):
         self.errors = []
         self.total = 0
         self.done_bytes = 0
+        self.moved = set()
+        self.by_item = False
+        self._last_progress = 0.0
+
+    def _progress(self, source, final=False):
+        now = time.monotonic()
+        if final or now - self._last_progress >= 0.05:
+            self._last_progress = now
+            done = self.ok if self.by_item else self.done_bytes
+            self.progress.emit(done, self.total, os.path.basename(source))
 
     def _same_dev(self, src):
         try:
@@ -416,7 +427,8 @@ class FileOpWorker(QThread):
                     break
                 fo.write(buf)
                 self.done_bytes += len(buf)
-                self.progress.emit(self.done_bytes, self.total, os.path.basename(s))
+                if not self.by_item:
+                    self._progress(s)
         shutil.copystat(s, d)
 
     def run(self):
@@ -425,7 +437,13 @@ class FileOpWorker(QThread):
         except Exception as ex:
             self.done.emit(0, [str(ex)], False)
             return
-        self.total = sum(t[3] for t in tasks if t[0] == "copy") or 1
+        self.total = sum(t[3] for t in tasks if t[0] == "copy")
+        self.by_item = not self.total
+        if self.by_item:
+            self.total = sum(t[0] in ("rename", "copy") for t in tasks) or 1
+        if tasks:
+            self._progress(tasks[0][1])
+        roots = set(self.sources) if self.op == "move" else set()
         for kind, s, d, size in tasks:
             if self.cancelled:
                 break
@@ -444,17 +462,25 @@ class FileOpWorker(QThread):
                         else:
                             self._copy_file(s, d)
                             os.remove(s)
+                    if s in roots:
+                        self.moved.add(s)
                     self.ok += 1
-                    self.progress.emit(self.done_bytes, self.total, os.path.basename(s))
+                    self._progress(s)
                 elif kind == "copy":
                     self._copy_file(s, d)
                     if self.op == "move":
                         os.remove(s)
+                        if s in roots:
+                            self.moved.add(s)
                     self.ok += 1
+                    if self.by_item:
+                        self._progress(s)
                 elif kind == "prune":
                     for root, dirs, files in os.walk(s, topdown=False):
                         if not os.listdir(root):
                             os.rmdir(root)
+                            if root == s:
+                                self.moved.add(s)
             except InterruptedError:
                 try:
                     if os.path.isfile(d):
@@ -464,4 +490,6 @@ class FileOpWorker(QThread):
                 break
             except Exception as ex:
                 self.errors.append(f"{os.path.basename(s)}: {ex}")
+        if tasks and not self.cancelled:
+            self._progress(tasks[-1][1], final=True)
         self.done.emit(self.ok, self.errors, self.cancelled)

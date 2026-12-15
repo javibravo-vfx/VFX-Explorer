@@ -3423,8 +3423,8 @@ class MainWindow(QMainWindow):
             return
         ents = self.clip_entries if self.clip_entries and \
             {norm_key(p) for e in self.clip_entries for p in e.all_paths()} == {norm_key(p) for p in paths} else None
-        self.start_transfer("move" if cut else "copy", paths, target, ents)
-        if cut:
+        started = self.start_transfer("move" if cut else "copy", paths, target, ents)
+        if cut and started:
             QApplication.clipboard().clear()
             self.clip_entries = []
 
@@ -3496,41 +3496,57 @@ class MainWindow(QMainWindow):
                 return
             overwrite = ans == "Replace"
         verb = "Copying" if op == "copy" else "Moving"
-        dlg = QProgressDialog(f"{verb}…", "Cancel", 0, 1000, self)
+        dlg = QProgressDialog(f"Preparing to {op}…", "Cancel", 0, 0, self)
         dlg.setWindowTitle(f"{verb} a {os.path.basename(dest.rstrip(chr(92) + '/')) or dest}")
-        dlg.setMinimumDuration(400)
+        dlg.setMinimumDuration(250)
         dlg.setAutoClose(False)
         dlg.setAutoReset(False)
         w = fileops.FileOpWorker(op, paths, dest, overwrite, rename_map)
         self.op_worker = w
 
+        QTimer.singleShot(250, lambda: dlg.show() if self.op_worker is w and not w.cancelled else None)
+
         def prog(done, total, name):
+            if w.cancelled:
+                return
+            if not dlg.maximum():
+                dlg.setRange(0, 1000)
             dlg.setValue(int(1000 * min(1.0, done / max(1, total))))
-            dlg.setLabelText(f"{verb}  {name}\n{human_size(done)} of {human_size(total)}")
+            amount = (f"{done} of {total} items" if w.by_item else
+                      f"{human_size(done)} of {human_size(total)}")
+            dlg.setLabelText(f"{verb}  {name}\n{amount}")
 
         def fin(ok, errors, cancelled):
             dlg.close()
+            dlg.deleteLater()
             self.op_worker = None
             if op == "move" and entries:
+                from dataclasses import replace
+                moved = {norm_key(path) for path in w.moved}
                 for e in entries:
-                    nd = Entry(**{**e.__dict__, "dirpath": dest, "path": os.path.join(dest, os.path.basename(e.path)),
-                                  "_missing": None})
+                    if not all(norm_key(path) in moved for path in e.all_paths()):
+                        continue
+                    # Grouped views attach transient attributes such as _g.
+                    nd = replace(e, dirpath=dest, path=os.path.join(dest, os.path.basename(e.path)), _missing=None)
                     self.lib.path_moved(e.key(), nd.key(), nd.ref())
                 self.save_soon()
-            srcs = {os.path.dirname(p) for p in paths}
-            added = [os.path.basename(d) for d in rename_map.values()] if rename_map else \
-                [os.path.basename(p.rstrip("\\/")) for p in paths]
-            for p in self.all_panes:             # carpetas de red: que lo pegado aparezca ya, no a los 10 s
+            removed = {}
+            for path in w.moved:
+                removed.setdefault(os.path.dirname(path), []).append(os.path.basename(path))
+            added = [os.path.basename(d) for d in rename_map.values()] if rename_map else [
+                os.path.basename(path.rstrip("\\/")) for path in paths]
+            for p in self.all_panes:
                 p.expect_changes(dest, added=added)
-                if op == "move":
-                    for sd in srcs:
-                        p.expect_changes(sd, gone=[os.path.basename(x.rstrip("\\/")) for x in paths
-                                                   if same_path(os.path.dirname(x), sd)])
+                for folder, names in removed.items():
+                    p.expect_changes(folder, gone=names)
             if rename_map:                       # quedan seleccionadas las copias nuevas
                 for p in self.all_panes:
                     if p.isVisible() and same_path(p.current_dir() or "", dest):
                         p.pending_select = [os.path.basename(d) for d in rename_map.values()]
-            self.refresh_dirs(srcs | {dest})
+            dirs = {dest}
+            if op == "move":
+                dirs.update(os.path.dirname(path) for path in paths)
+            self.refresh_dirs(dirs)
             msg = (f"Duplicated {ok} file(s)" if rename_map else
                    f"{'Copied' if op == 'copy' else 'Moved'} {ok} file(s)")
             if cancelled:
@@ -3543,6 +3559,7 @@ class MainWindow(QMainWindow):
         w.done.connect(fin)
         dlg.canceled.connect(lambda: setattr(w, "cancelled", True))
         w.start()
+        return True
 
     def op_trash(self, pane, permanent=False):
         """Del: a la papelera directo, sin preguntar. Shift+Del: borrar para siempre, preguntando.
@@ -4909,85 +4926,71 @@ class MainWindow(QMainWindow):
         except Exception as ex:
             self.status.setText(f"Could not open Properties: {ex}")
 
-    # ---------------- WinRAR (si está instalado): extraer / comprimir desde el menú contextual
+    # ---------------- Compresores instalados: extraer / comprimir desde el menú contextual
     ARCHIVE_EXTS = {".rar", ".zip", ".7z", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".cab", ".iso", ".arj", ".lz", ".zst"}
 
-    def winrar_exe(self):
-        if hasattr(self, "_winrar"):
-            return self._winrar
-        exe = ""
-        if IS_WIN:
-            try:
-                import winreg
-                for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
-                    for sub in (r"SOFTWARE\WinRAR", r"SOFTWARE\WOW6432Node\WinRAR"):
-                        try:
-                            with winreg.OpenKey(hive, sub) as k:
-                                for val in ("exe64", "exe32"):
-                                    try:
-                                        v = winreg.QueryValueEx(k, val)[0]
-                                        if v and os.path.isfile(v):
-                                            exe = v
-                                            break
-                                    except OSError:
-                                        pass
-                        except OSError:
-                            pass
-                        if exe:
-                            break
-                    if exe:
-                        break
-            except Exception:
-                pass
-            if not exe:
-                for base in (os.environ.get("ProgramFiles", r"C:\Program Files"),
-                             os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")):
-                    c = os.path.join(base, "WinRAR", "WinRAR.exe")
-                    if os.path.isfile(c):
-                        exe = c
-                        break
-        self._winrar = exe
-        return exe
-
-    def _winrar_run(self, args, refresh=None):
+    def _archive_run(self, name, exe, args, folders):
+        from .asyncdir import run_async
         try:
-            subprocess.Popen([self.winrar_exe()] + args)
+            process = subprocess.Popen([exe] + args)
         except OSError as ex:
-            QMessageBox.warning(self, "WinRAR", str(ex))
+            QMessageBox.warning(self, name, str(ex))
             return
-        if refresh:
-            QTimer.singleShot(2500, lambda: self.refresh_dirs([refresh]))
 
-    def _winrar_menu(self, m, pane, ents):
-        exe = self.winrar_exe()
-        if not exe or not ents:
+        def finished(code):
+            # Even cancelled operations may have produced some files.
+            self.refresh_dirs(folders)
+            if code:
+                self.status.setText(f"{name} exited with code {code}")
+
+        run_async(process.wait, finished, self)
+
+    def _archive_menu(self, m, pane, ents):
+        if not IS_WIN or not ents:
             return
-        files = [f for e in ents for f in (e.files if e.kind == "seq" else [e.path])]
-        archives = [e for e in ents if e.kind == "file" and e.ext in self.ARCHIVE_EXTS]
+        from . import archives
+        tools = archives.installed()
+        if not tools:
+            return
         from PySide6.QtWidgets import QFileIconProvider
         from PySide6.QtCore import QFileInfo
-        sub = m.addMenu(QFileIconProvider().icon(QFileInfo(exe)), "WinRAR")
-        if archives:
-            e0 = archives[0]
-            here = e0.dirpath
-            folder = os.path.splitext(e0.name)[0]
-            sub.addAction("Extract files…", lambda: [self._winrar_run(["x", "-ad", a.path, here + os.sep])
-                                                     for a in archives])
-            sub.addAction("Extract here", lambda: [self._winrar_run(["x", "-ibck", "-o-", a.path, here + os.sep],
-                                                                    here) for a in archives])
-            sub.addAction(f"Extract to {folder}\\" if len(archives) == 1 else "Extract each to its own folder",
-                          lambda: [self._winrar_run(["x", "-ibck", "-o-", a.path,
-                                                     os.path.join(here, os.path.splitext(a.name)[0]) + os.sep], here)
-                                   for a in archives])
-            sub.addAction("Open in WinRAR", lambda: self._winrar_run([e0.path]))
-            sub.addSeparator()
-        base = os.path.splitext(ents[0].name)[0] if len(ents) == 1 else os.path.basename(pane.current_dir() or "archive")
+        packed = [e for e in ents if e.kind == "file" and e.ext in self.ARCHIVE_EXTS]
         d = pane.current_dir() or ents[0].dirpath
-        sub.addAction("Add to archive…", lambda: self._winrar_run(["a", "-ep1", os.path.join(d, base + ".rar")] + files))
-        sub.addAction(f"Add to «{base}.rar»", lambda: self._winrar_run(
-            ["a", "-ibck", "-ep1", os.path.join(d, base + ".rar")] + files, d))
-        sub.addAction(f"Add to «{base}.zip»", lambda: self._winrar_run(
-            ["a", "-ibck", "-ep1", "-afzip", os.path.join(d, base + ".zip")] + files, d))
+        base = (os.path.splitext(ents[0].name)[0] if len(ents) == 1 else os.path.basename(d)) or "archive"
+
+        def populate(name, exe):
+            sub = m.addMenu(QFileIconProvider().icon(QFileInfo(exe)), name)
+
+            def unpack(own=False, prompt=False):
+                for e in packed:
+                    dest = os.path.join(e.dirpath, os.path.splitext(e.name)[0]) if own else e.dirpath
+                    self._archive_run(name, exe, archives.extract(name, e.path, dest, prompt), {e.dirpath, dest})
+
+            if packed:
+                first = packed[0]
+                folder = os.path.splitext(first.name)[0]
+                if name != "Bandizip":
+                    sub.addAction("Extract files…", lambda: unpack(prompt=True))
+                sub.addAction("Extract here", lambda: unpack())
+                sub.addAction(f"Extract to {folder}\\" if len(packed) == 1 else "Extract each to its own folder",
+                              lambda: unpack(own=True))
+                manager = os.path.join(os.path.dirname(exe), "7zFM.exe") if name == "7-Zip" else exe
+                sub.addAction("Open in " + name, lambda: self._archive_run(name, manager, [first.path], {first.dirpath}))
+                sub.addSeparator()
+
+            def pack(ext, prompt=False):
+                files = [path for e in ents for path in e.all_paths()]
+                target = os.path.join(d, base + ext)
+                self._archive_run(name, exe, archives.compress(name, target, files, prompt), {d})
+
+            default = ".rar" if name == "WinRAR" else ".7z"
+            if name != "Bandizip":
+                sub.addAction("Add to archive…", lambda: pack(default, True))
+            sub.addAction(f"Add to «{base}{default}»", lambda: pack(default))
+            sub.addAction(f"Add to «{base}.zip»", lambda: pack(".zip"))
+
+        for tool, path in tools:
+            populate(tool, path)
 
     def item_menu(self, pane, view, pos):
         self.set_active(pane)
@@ -5072,7 +5075,7 @@ class MainWindow(QMainWindow):
                 m.addAction("Go to containing folder",
                             lambda: pane.navigate(e.dirpath, select=e.name))
             m.addAction("Show in Windows Explorer", lambda: self.reveal(e))
-            self._winrar_menu(m, pane, ents)
+            self._archive_menu(m, pane, ents)
             m.addSeparator()
             m.addAction("Cut\tCtrl+X", lambda: self.op_clip(pane, cut=True))
             m.addAction("Copy\tCtrl+C", lambda: self.op_clip(pane, cut=False))

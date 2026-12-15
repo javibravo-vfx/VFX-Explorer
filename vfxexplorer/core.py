@@ -554,21 +554,23 @@ def scan_dir(path, show_hidden=False, collapse=True, hint=None):
             except OSError:
                 continue
     if hint:
+        import stat
         added, gone = hint
         for name in added or ():
-            if name.lower() in seen:
+            if name.lower() in seen or (not show_hidden and (name.startswith(".") or name.lower() in HIDDEN_NAMES)):
                 continue
             try:
                 st = os.stat(os.path.join(path, name))
             except OSError:
                 continue
-            if os.path.isdir(os.path.join(path, name)):
+            if IS_WIN and not show_hidden and getattr(st, "st_file_attributes", 0) & 0x6:
+                continue
+            if stat.S_ISDIR(st.st_mode):
                 dirs.append(Entry(kind="dir", dirpath=path, name=name, path=os.path.join(path, name), mtime=st.st_mtime))
             else:
                 files.append((name, st.st_size, st.st_mtime))
-        g = {n.lower() for n in gone or ()}
+        g = {n.lower() for n in gone or () if n.lower() in seen and not os.path.lexists(os.path.join(path, n))}
         if g:
-            g = {n for n in g if not os.path.lexists(os.path.join(path, n))}
             dirs = [d for d in dirs if d.name.lower() not in g]
             files = [f for f in files if f[0].lower() not in g]
     # notas de review del visor (imagen.jpg.review.json): no se listan; la imagen lleva la marquita

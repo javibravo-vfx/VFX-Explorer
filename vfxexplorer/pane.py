@@ -1821,6 +1821,7 @@ class FilePane(QFrame):
         gen = self.gen
         sh = bool(self.app.cfg["show_hidden"])
         col = bool(self.app.cfg["collapse_seqs"])
+        hint = self._paste_hint()
         self._live_busy = True
 
         def scan():
@@ -1828,7 +1829,7 @@ class FilePane(QFrame):
             if not reachable(path):            # en otro hilo: un NAS dormido no traba la ventana
                 return None
             try:
-                return scan_dir(path, sh, col)
+                return scan_dir(path, sh, col, hint)
             except Exception:
                 return None
 
@@ -1949,8 +1950,12 @@ class FilePane(QFrame):
         esa carpeta, aunque Windows devuelva unos segundos el listado guardado de una carpeta de red."""
         h = getattr(self, "_hints", {})
         k = norm_key(folder)
-        a, g, _ = h.get(k, (set(), set(), 0))
-        h[k] = (a | set(added), (g | set(gone)) - set(added), time.monotonic() + 30)
+        now = time.monotonic()
+        a, g, expiry = h.get(k, (set(), set(), 0))
+        if expiry < now:
+            a, g = set(), set()
+        added, gone = set(added), set(gone)
+        h[k] = ((a - gone) | added, (g | gone) - added, now + 30)
         self._hints = h
 
     def _paste_hint(self):

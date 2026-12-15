@@ -389,6 +389,47 @@ def test_scan_hint_after_paste(tmp):
     assert got == ["keep.nk", "pasted.nk"], got
 
 
+def test_move_progress_and_skips(tmp):
+    dest = os.path.join(tmp, "dst")
+    files = [os.path.join(tmp, name) for name in ("a.mov", "b.mov", "skip.mov")]
+    for path in files:
+        touch(path)
+    touch(os.path.join(dest, "skip.mov"))
+    worker = fileops.FileOpWorker("move", files, dest, False)
+    events = []
+    worker.progress.connect(lambda *args: events.append(args))
+    worker.run()
+    assert worker.by_item and events[-1][:2] == (2, 2), events
+    assert worker.moved == set(files[:2])
+    assert os.path.exists(files[2])
+
+
+def test_hint_reversal(tmp):
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from vfxexplorer.pane import FilePane
+    pane = SimpleNamespace(tab_path=lambda: tmp)
+    FilePane.expect_changes(pane, tmp, added=["one.mov"])
+    FilePane.expect_changes(pane, tmp, gone=["one.mov"])
+    hint = FilePane._paste_hint(pane)
+    assert hint == (set(), {"one.mov"})
+    with patch("os.path.lexists", side_effect=AssertionError("unnecessary stat")):
+        assert scan_dir(tmp, hint=hint) == []
+    FilePane.expect_changes(pane, tmp, added=["one.mov"])
+    assert FilePane._paste_hint(pane) == ({"one.mov"}, set())
+
+
+def test_archive_commands():
+    from vfxexplorer import archives
+    src, out = "input 01.rar", "output folder"
+    assert archives.extract("WinRAR", src, out) == ["x", "-o-", src, os.path.join(out, "")]
+    assert archives.extract("7-Zip", src, out) == ["x", "-aos", "-o" + out, src]
+    assert archives.extract("Bandizip", src, out) == ["x", "-aos", "-o:" + out, src]
+    for tool in ("WinRAR", "7-Zip", "Bandizip"):
+        args = archives.compress(tool, "file.zip", ["shot 1.exr", "shot 2.exr"])
+        assert "-ibck" not in args and args[-2:] == ["shot 1.exr", "shot 2.exr"]
+
+
 if __name__ == "__main__":
     from PySide6.QtCore import QCoreApplication
     app = QCoreApplication([])
