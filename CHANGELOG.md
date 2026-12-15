@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.69.2
+
+- Fixed a crash in Hover Box when a folder refresh or sort invalidated the item under the pointer before the delayed preview opened.
+
 ## 0.69.1
 
 - Fixed cut and paste in grouped views and kept automatic refresh from bringing back stale network folder listings.

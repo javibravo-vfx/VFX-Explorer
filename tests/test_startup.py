@@ -13,6 +13,60 @@ from vfxexplorer import imaging, startup_trace
 
 
 class StartupTests(unittest.TestCase):
+    def test_hover_after_proxy_reset(self):
+        from unittest.mock import Mock
+        from PySide6.QtCore import QEvent, QPointF, QSortFilterProxyModel, Qt
+        from PySide6.QtGui import QMouseEvent, QStandardItem, QStandardItemModel
+        from PySide6.QtWidgets import QApplication, QListView
+        from shiboken6 import delete
+        from vfxexplorer.core import Entry
+        from vfxexplorer.hoverbox import HoverBox, ROLE_ENTRY
+
+        app = QApplication.instance() or QApplication([])
+        owner = Mock(cfg={"hover_box": True})
+        owner.isActiveWindow.return_value = True
+        owner.thumbs.can_thumb.return_value = True
+        owner.thumbs.get.return_value = None
+        owner.sys_icon.return_value = None
+        owner.icons.folder.return_value = None
+        box = HoverBox(owner)
+        view = QListView()
+        source = QStandardItemModel()
+        proxy = QSortFilterProxyModel()
+        proxy.setSourceModel(source)
+        view.setModel(proxy)
+
+        def populate(name):
+            item = QStandardItem(name)
+            item.setData(Entry("file", "", name, name, ext=".jpg"), ROLE_ENTRY)
+            source.appendRow(item)
+
+        populate("before.jpg")
+        view.show()
+        app.processEvents()
+        pos = view.visualRect(proxy.index(0, 0)).center()
+        point = view.viewport().mapToGlobal(pos)
+        event = QMouseEvent(QEvent.MouseMove, QPointF(pos), QPointF(point),
+                            Qt.NoButton, Qt.NoButton, Qt.NoModifier)
+        with patch("vfxexplorer.hoverbox.QCursor") as cursor:
+            cursor.pos.return_value = point
+            box._event(view.viewport(), event)
+            self.assertTrue(box.timer.isActive())
+            source.clear()
+            populate("after.jpg")
+            view.doItemsLayout()
+            box.timer.timeout.emit()
+            self.assertEqual(owner.thumbs.get.call_args.args[0].name, "after.jpg")
+            box.hide_box()
+            box._event(view.viewport(), event)
+            source.clear()
+            box.timer.timeout.emit()
+            owner.thumbs.get.assert_called_once()
+            delete(view)
+            box._fire()
+            owner.thumbs.get.assert_called_once()
+        box.close()
+
     def test_pdf_is_lazy_and_works(self):
         self.assertNotIn("pypdfium2", sys.modules)
         self.assertTrue(imaging.HAS_PDF)

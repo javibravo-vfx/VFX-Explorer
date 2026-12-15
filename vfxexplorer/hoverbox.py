@@ -4,6 +4,7 @@
 
 import os
 
+from shiboken6 import isValid
 from PySide6.QtCore import Qt, QTimer, QEvent, QPoint, QObject
 from PySide6.QtGui import QCursor, QGuiApplication
 from PySide6.QtWidgets import QFrame, QVBoxLayout, QLabel, QApplication, QAbstractItemView
@@ -42,7 +43,6 @@ class HoverBox(QFrame):
         lay.addWidget(self.cap)
         self.timer = QTimer(self, singleShot=True, interval=650, timeout=self._fire)
         self._view = None
-        self._ix = None
         self._entry = None
         self._key = None
         app.thumbs.ready.connect(self._thumb_ready)
@@ -68,12 +68,12 @@ class HoverBox(QFrame):
             if not ix.isValid():
                 self.hide_box()
                 return
-            ix = ix.sibling(ix.row(), 0)
-            if self.isVisible() and self._view is view and self._ix == ix:
+            if (self.isVisible() and self._view is view
+                    and ix.data(ROLE_ENTRY) is self._entry):
                 self._place()
                 return
             self.hide_box(keep_timer=True)
-            self._view, self._ix = view, ix
+            self._view = view
             self.timer.start()
         elif t in (QEvent.Leave, QEvent.MouseButtonPress, QEvent.MouseButtonDblClick, QEvent.Wheel,
                    QEvent.KeyPress, QEvent.Hide, QEvent.FocusOut, QEvent.DragEnter):
@@ -82,6 +82,7 @@ class HoverBox(QFrame):
     def hide_box(self, keep_timer=False):
         if not keep_timer:
             self.timer.stop()
+            self._view = None
         self._entry = None
         self._key = None
         if self.isVisible():
@@ -89,9 +90,19 @@ class HoverBox(QFrame):
 
     # ---------------- contenido
     def _fire(self):
-        view, ix = self._view, self._ix
-        if view is None or ix is None or not ix.isValid() or not view.isVisible() \
-                or not self.app.isActiveWindow() or QApplication.activePopupWidget() is not None:
+        view = self._view
+        if (view is None or not isValid(view) or not view.isVisible() or not self.enabled()
+                or not self.app.isActiveWindow() or QApplication.activePopupWidget() is not None
+                or QApplication.mouseButtons() != Qt.NoButton):
+            return
+        # A refresh or sort can invalidate a proxy index during the 650 ms delay,
+        # even if QModelIndex.isValid() still returns True. Never retain one.
+        viewport = view.viewport()
+        pos = viewport.mapFromGlobal(QCursor.pos())
+        if not viewport.rect().contains(pos):
+            return
+        ix = view.indexAt(pos)
+        if not ix.isValid():
             return
         e = ix.data(ROLE_ENTRY)
         # solo imágenes (y secuencias de imágenes) y PDF: los videos se abren más fácil y trabarían
@@ -260,6 +271,8 @@ class LazyHoverBox(QObject):
             box = HoverBox(self.app)
             self._box = box
             for view in self._views:
+                if not isValid(view):
+                    continue
                 view.viewport().removeEventFilter(self)
                 box.attach(view)
             self._views.clear()
