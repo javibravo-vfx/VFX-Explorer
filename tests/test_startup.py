@@ -13,6 +13,54 @@ from vfxexplorer import imaging, startup_trace
 
 
 class StartupTests(unittest.TestCase):
+    def test_address_bar_overflow(self):
+        from PySide6.QtWidgets import QApplication
+        from vfxexplorer.widgets import BreadcrumbBar, path_segments
+        app = QApplication.instance() or QApplication([])
+        bar = BreadcrumbBar()
+        bar.setMinimumWidth(140)
+        path = r"\\server\share\R&D\105\ERSO_5027_2500_WAN\3D\1_matchmove\1_projects\import"
+        segments = [("This PC", "::thispc")] + path_segments(path)
+        targets = []
+        bar.navigate.connect(targets.append)
+        bar.set_path(path)
+        bar.show()
+        with patch("os.scandir", side_effect=AssertionError("unexpected disk access")):
+            for width in (2000, 520, 300, 740, 2000):
+                bar.resize(width, 36)
+                app.processEvents()
+                app.processEvents()
+                visible = [(b.text().replace("&&", "&"), b.toolTip()) for b, a in bar._parts if b.isVisible()]
+                self.assertTrue(visible)
+                self.assertEqual(visible, segments[-len(visible):])
+                for button, arrow in bar._parts:
+                    if button.isVisible():
+                        self.assertGreaterEqual(button.width(), button.sizeHint().width())
+                        self.assertTrue(arrow.isVisible())
+                        self.assertLess(arrow.geometry().right(), width)
+                hidden = segments[:-len(visible)]
+                self.assertEqual(bar._more.isVisible(), bool(hidden))
+                if width == 2000:
+                    self.assertFalse(hidden)
+                if width == 300:
+                    self.assertTrue(hidden)
+                if hidden:
+                    self.assertEqual(bar._more.text(), "…")
+                    menu = bar._more.menu()
+                    menu.aboutToShow.emit()
+                    targets.clear()
+                    for action in menu.actions():
+                        action.trigger()
+                    self.assertEqual(targets, [p for _, p in reversed(hidden)])
+        bar.resize(260, 36)
+        bar.set_path(path, root=segments[4][1])
+        bar._more.menu().aboutToShow.emit()
+        self.assertEqual([a.toolTip() for a in bar._more.menu().actions()],
+                         [p for _, p in reversed(segments[4:4 + bar._first])])
+        bar.start_edit()
+        self.assertEqual(bar.edit.text(), path)
+        bar.close()
+
     def test_hover_after_proxy_reset(self):
         from unittest.mock import Mock
         from PySide6.QtCore import QEvent, QPointF, QSortFilterProxyModel, Qt

@@ -1385,6 +1385,9 @@ class BreadcrumbBar(QWidget):
         self.stack.setContentsMargins(0, 0, 0, 0)
         self.crumbs = QWidget()
         self.crumbs.setObjectName("crumbs")
+        self.crumbs.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self._parts = []
+        self._first = None
         self.crumbs.mousePressEvent = lambda ev: self.start_edit()
         self.cl = QHBoxLayout(self.crumbs)
         self.cl.setContentsMargins(4, 0, 4, 0)
@@ -1437,11 +1440,11 @@ class BreadcrumbBar(QWidget):
 
     def resizeEvent(self, ev):
         super().resizeEvent(ev)
-        self._rebuild()
+        self._fit_path()
 
     def _btn(self, text, tooltip=""):
-        b = QToolButton()
-        b.setText(text)
+        b = QToolButton(self.crumbs)
+        b.setText(text.replace("&", "&&"))
         b.setToolTip(tooltip)
         b.setAutoRaise(True)
         return b
@@ -1473,10 +1476,13 @@ class BreadcrumbBar(QWidget):
         return m
 
     def _rebuild(self):
+        self._parts = []
+        self._first = None
         while self.cl.count():
             it = self.cl.takeAt(0)
             w = it.widget()
             if w:
+                w.hide()
                 w.deleteLater()
         if self.virtual_title and self.virtual_title != "This PC":
             b = self._btn(self.virtual_title)
@@ -1501,31 +1507,66 @@ class BreadcrumbBar(QWidget):
         lead.setPixmap(_folder_pm())
         lead.setContentsMargins(4, 0, 2, 0)
         self.cl.addWidget(lead)
-        fm = self.fontMetrics()
-        avail = max(100, self.width() - 64)
-        widths = [fm.horizontalAdvance(lbl) + 14 + 16 for lbl, _ in segs]
-        start, total = len(segs), 0
-        while start > 0 and total + widths[start - 1] < avail:
-            start -= 1
-            total += widths[start]
-        start = min(start, len(segs) - 1)
-        if start > 0:
-            more = self._btn("«", "Parent folders")
-            m = QMenu(more)
-            for lbl, p in reversed(segs[:start]):
-                m.addAction(lbl, lambda p=p: self.navigate.emit(p))
-            more.setMenu(m)
-            more.setPopupMode(QToolButton.InstantPopup)
-            self.cl.addWidget(more)
-        for lbl, p in segs[start:]:
-            b = self._btn(lbl, p)
-            b.clicked.connect(lambda c=False, p=p: self.navigate.emit(p))
-            self.cl.addWidget(b)
-            a = CrumbArrow("Subfolders")
-            a.setMenu(self._sub_menu(p, a))
-            a.setPopupMode(QToolButton.InstantPopup)
-            self.cl.addWidget(a)
+        self._segments = segs
+        self._lead = lead
+        self._more = self._btn("…", "Parent folders")
+        self._more.setAccessibleName("Parent folders")
+        self._more.setMenu(QMenu(self._more))
+        self._more.setPopupMode(QToolButton.InstantPopup)
+        self._more.menu().aboutToShow.connect(self._fill_parents)
+        self.cl.addWidget(self._more)
+        for label, path in segs:
+            button = self._btn(label, path)
+            button.clicked.connect(lambda checked=False, p=path: self.navigate.emit(p))
+            arrow = CrumbArrow("Subfolders")
+            arrow.setMenu(self._sub_menu(path, arrow))
+            self.cl.addWidget(button)
+            self.cl.addWidget(arrow)
+            self._parts.append((button, arrow))
         self.cl.addStretch(1)
+        self._fit_path()
+
+    def _fill_parents(self):
+        menu = self._more.menu()
+        menu.clear()
+        for label, path in reversed(self._segments[:self._first]):
+            action = menu.addAction(label.replace("&", "&&"))
+            action.setToolTip(path)
+            action.triggered.connect(lambda checked=False, p=path: self.navigate.emit(p))
+
+    def _fit_path(self):
+        if not self._parts:
+            return
+        # Measure styled buttons (including padding) and actual chevrons. Keep
+        # a small blank target for editing the full path.
+        margins = self.cl.contentsMargins()
+        available = self.width() - margins.left() - margins.right() - self._lead.sizeHint().width() - 12
+        more = self._more.sizeHint().width()
+        first = len(self._parts)
+        used = 0
+        for i in range(first - 1, -1, -1):
+            button, arrow = self._parts[i]
+            used += button.sizeHint().width() + arrow.width()
+            if used + (more if i else 0) > available:
+                break
+            first = i
+        # Only the current folder may need elision in a very narrow pane.
+        last = len(self._parts) - 1
+        first = min(first, last)
+        button, arrow = self._parts[last]
+        limit = max(1, available - arrow.width() - (more if first else 0))
+        compact = button.sizeHint().width() > limit
+        self._lead.setVisible(not compact)
+        if compact:
+            limit += self._lead.sizeHint().width() + 10
+        button.setMaximumWidth(limit)
+        if first == self._first:
+            return
+        self._first = first
+        self._more.setVisible(first > 0)
+        for i, (button, arrow) in enumerate(self._parts):
+            button.setVisible(i >= first)
+            arrow.setVisible(i >= first)
 
 
 # ----------------------------------------------------------------------------
