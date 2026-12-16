@@ -27,6 +27,8 @@ RAW_EXTS = {      # RAW de cámaras de fotos + DNG
     ".pef", ".srw", ".x3f", ".3fr", ".fff", ".iiq", ".erf", ".kdc", ".dcr", ".mrw", ".mos", ".raw", ".gpr",
 }
 IMAGE_EXTS |= RAW_EXTS
+HEIF_EXTS = {".heic", ".heif"}   # fotos de celular (iPhone): se leen con pi-heif
+IMAGE_EXTS |= HEIF_EXTS
 AUDIO_EXTS = {".wav", ".mp3", ".aif", ".aiff", ".flac", ".ogg", ".m4a", ".aac", ".wma", ".opus"}
 VIDEO_EXTS = {
     ".mov", ".mp4", ".m4v", ".mxf", ".avi", ".mkv", ".webm", ".mpg", ".mpeg",
@@ -50,6 +52,7 @@ FILTERS = [
     ("EXR + HDR", "exrhdr"),
     ("Camera RAW", "raw"),
     ("Hide Camera RAW", "noraw"),
+    ("HEIF / HEIC", "heif"),
     ("Videos", "video"),
     ("Single images", "image"),
     ("Models / scenes", "model"),
@@ -879,6 +882,9 @@ def entry_matches(e, q, cat, recursive=False, meta=None):
                 return False
         elif cat == "raw":
             if e.ext not in RAW_EXTS:
+                return False
+        elif cat == "heif":
+            if e.ext not in HEIF_EXTS:
                 return False
         elif cat == "noraw":              # todo menos los RAW de cámara (las carpetas siguen)
             if e.ext in RAW_EXTS:

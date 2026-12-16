@@ -430,6 +430,30 @@ def test_archive_commands():
         assert "-ibck" not in args and args[-2:] == ["shot 1.exr", "shot 2.exr"]
 
 
+def test_heif(tmp):
+    """HEIC / HEIF: thumbnail derecho (orientación de la foto), transparencia, info y filtro."""
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from vfxexplorer import imaging
+    from vfxexplorer.core import Entry, entry_matches, IMAGE_EXTS
+    imaging.init_formats()
+    data = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+    assert ".heic" in IMAGE_EXTS and imaging.can_decode(".HEIC")
+    im = imaging.qt_thumb(os.path.join(data, "sample.heic"), 320)
+    assert (im.width(), im.height()) == (320, 200)
+    im = imaging.qt_thumb(os.path.join(data, "sample_rot.heif"), 320)
+    assert (im.width(), im.height()) == (200, 320)          # venía «acostada»
+    im = imaging.qt_thumb(os.path.join(data, "sample_alpha.heic"), 320)
+    assert not im.isNull() and not im.hasAlphaChannel()
+    assert dict(imaging.qt_info(os.path.join(data, "sample.heic")))["Resolution"] == "640 × 400"
+    assert imaging.qt_thumb(os.path.join(tmp, "missing.heic")).isNull()
+    e = Entry(kind="file", dirpath=data, name="sample.heic", path=os.path.join(data, "sample.heic"), ext=".heic")
+    f = Entry(kind="file", dirpath=data, name="x.jpg", path=os.path.join(data, "x.jpg"), ext=".jpg")
+    from vfxexplorer.core import parse_query
+    q = parse_query("")
+    assert entry_matches(e, q, "heif") and not entry_matches(f, q, "heif")
+
+
 if __name__ == "__main__":
     from PySide6.QtCore import QCoreApplication
     app = QCoreApplication([])

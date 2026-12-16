@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.70.0
+
+- HEIC / HEIF photos (iPhone and other phones) now have thumbnails, a preview in Details and the hover enlarge, and open in the VFX Library viewer. They are shown upright, using the photo's orientation.
+- They don't need the HEIF / HEVC extensions from the Microsoft Store (they also work on Windows LTSC): the app includes pi-heif, with libheif and the libde265 decoder. Their licenses are in the `licenses` folder.
+- The decoder loads with the first HEIC, so it adds nothing to startup.
+- New file type filter: HEIF / HEIC.
+
 ## 0.69.3
 
 - The address bar now keeps folder names whole and puts earlier folders in a clickable ellipsis menu when space runs out.

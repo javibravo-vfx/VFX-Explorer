@@ -148,6 +148,18 @@ def selftest():
         except Exception as ex:
             ok = False
             log.append(f"pdf: {ex}")
+        # HEIC / HEIF (pi-heif incluido en el exe): una foto de 640x400 guardada «acostada» (orientación 6)
+        try:
+            import base64
+            hp = os.path.join(tempfile.mkdtemp(), "test.heif")
+            with open(hp, "wb") as f:
+                f.write(base64.b64decode("AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAaJtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAADRpbG9jAAAAAERAAAIAAQAAAAABxgABAAAAAAAAA+UAAgAAAAAFqwABAAAAAAAAACQAAAA4aWluZgAAAAAAAgAAABVpbmZlAgAAAAABAABodmMxAAAAABVpbmZlAgAAAQACAABFeGlmAAAAAA5waXRtAAAAAAABAAAA4WlwcnAAAADBaXBjbwAAAHlodmNDAQNwAAAAkAAAAAAAWvAA/P34+AAADwNgAAEAGEABDAH//wNwAAADAJAAAAMAAAMAWroCQGEAAQAsQgEBA3AAAAMAkAAAAwAAAwBaoAUCAZFlupJKa5uAhoMCAAADADIAAAMAAhBiAAEAB0QBwXKwYkAAAAATY29scm5jbHgAAQANAAaAAAAAFGlzcGUAAAAAAAACgAAAAZAAAAAQcGl4aQAAAAADCAgIAAAACWlyb3QDAAAAGGlwbWEAAAAAAAAAAQABBYECAwSFAAAAGmlyZWYAAAAAAAAADmNkc2MAAgABAAEAAAQRbWRhdAAAA+EoAa8JzisPCEIAgCAH4OGmEBryPb/+IU//yCOy+j7e0vhjMeBgATmzOge3IDS96fPdxSPhH/f0To+ESZOrXR/mFa0bxKQkZyAGh7FcJMrgtThD2aYVJColtnj/MF9sf8/rGs/lDP5/YmzlPq6hCggyWdHKUyr/A79XT8+8ukEVfJDxtREQAyhaACyopx+FG9df9BS2hdVktKZijUbcXJghVWUY5+NIJR5ExRScAGxOjqFPpj3SsoyVrQQThJfzmRkByQQQBnS3QNbhNrPf2E/u/267ZVN8OmBy3cgCOpTsAhqhpf6rnE3gQXDmHoazf2SOxaZkILCKeVig9awaldDdOAOu2CxIFcRo7EBJIE3pQLfzn8+e7gxWPUwGofQfB3amyo/rXGbBwE/rkKeeSwBCW+DSdzQrPOHaRUJFkWJrRB8oVABEaMCTa4BhLes+TWiBsyWqT3QHTmLW0f7uGOVdl8PYXvQVXqebRDp83eSaRy8NAAyRCKTuGSSHXTWotAUum2aOGa/SupiUlurT/gjc6SNk/Le63dRo3JJZj8ZKsBtNzaHCx3EVpQbBaPBu86+u5XveOxXU2OZAI2nPARR+ztkbBJHr/7Y3TMK8YMKWbo0gy1DaiDaK+0BL97xC7bgfinfpRNB1LzagfN3g3eGy+NwNJec9GsfOr+1iVuGWC/rKOrBU3MQsmwFmf2cqLQ8tFiLbPw0w9Kxx+9cFsZks/fYNIkjwJ+U9iCBBfB4EoDZBtY6G81F67pf0fHg5fE79MRGkDCbHjKSI7BWmp0Ej38CbcAwl977mKRwZH7EwE8Fh9LKzWxz+8V9WIzCbPexo/D42gSZUhdTQNI4ozNvI0VXOERHtsx1sqEexlD/ujrts/a7ObU7Fc7V5x+Vcn7E5xoyalnsr9IPhIRqDtM7e//9ZOiRn1Cd7EQEhAAASMAARgAAzNTGusOsUucxCJKAyaROw/Wa31s+X8TU7gvBbgdZqYYoIMU8F4+VY4aPjr5/UfDy3Cub0/r+n/NoKoctsmIfJTgus5Lkul4cq+SLdlum0pAAOsANAAAADAz6igAAJGAAL8ABZgAqBPsgqAE8ct5FFwAAAAwAAAwAAAwIGkwADrABmgAAAAwGxDdbYAS6FJ6iQAAADAAADAAADAFZAhwAAAwAAAwAAAwAEMbIa4ALpptORgAAAAwAAAwAAAwHzAAADAAADAAADAACaI9EaAHo3DJJ2AAADAAADAAADAHfAAAADAAADAAADAAWDgVCoAdrbt0qcAAADAAADAAADA2oAAAMAAAMAAAMAAAd0qlQPCmAAAAMAAAMAAAMAVsAAAAAGRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAYAAAAAAAA="))
+            himg = imaging.qt_thumb(hp, 320)
+            log.append(f"heif thumb: {himg.width()}x{himg.height()} · info: {dict(imaging.qt_info(hp)).get('Resolution')}")
+            ok = ok and himg.width() == 200 and himg.height() == 320
+        except Exception as ex:
+            ok = False
+            log.append(f"heif: {ex}")
         from vfxexplorer.mainwindow import MainWindow
         w = MainWindow(tmp)
         w.show()

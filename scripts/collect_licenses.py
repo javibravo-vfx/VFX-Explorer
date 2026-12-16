@@ -27,6 +27,11 @@ PACKAGES = [
      "https://github.com/numpy/numpy"),
     ("pypdfium2", "pypdfium2 and PDFium", "BSD-3-Clause, Apache-2.0 and others",
      "https://github.com/pypdfium2-team/pypdfium2 · PDFium: https://pdfium.googlesource.com/pdfium/"),
+    ("pi-heif", "pi-heif, with libheif and the libde265 HEVC decoder it bundles (decoding only; see "
+     "LICENSES_bundled.txt in its folder)", "BSD-3-Clause; libheif and libde265: LGPL-3.0",
+     "https://github.com/bigcat88/pillow_heif · libheif: https://github.com/strukturag/libheif · "
+     "libde265: https://github.com/strukturag/libde265"),
+    ("pillow", "Pillow (used by pi-heif)", "MIT-CMU (HPND)", "https://github.com/python-pillow/Pillow"),
     ("pyinstaller", "PyInstaller bootloader", "GPL-2.0-or-later with the bootloader exception",
      "https://github.com/pyinstaller/pyinstaller"),
 ]
@@ -80,7 +85,7 @@ def main():
                 continue
             missing.append(dist)
             continue
-        if lic.startswith("LGPL"):                       # la wheel de PySide6 no trae el texto
+        if "LGPL" in lic:                                 # las wheels no traen el texto completo
             os.makedirs(dest, exist_ok=True)
             shutil.copyfile(lgpl, os.path.join(dest, "LGPL-3.0.txt"))
             shutil.copyfile(gpl, os.path.join(dest, "GPL-3.0.txt"))

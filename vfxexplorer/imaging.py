@@ -142,11 +142,51 @@ M_ACES_TO_709 = np.array([
 
 QT_FAST = set()
 OIIO_EXTS = set()
+HEIF_EXTS = {"heic", "heif"}        # con pi-heif (libheif + libde265): no dependen de las extensiones de la Store
+_HEIF = [None]
+
+
+def _heif():
+    """pi_heif recién cuando aparece el primer HEIC (no suma nada al arranque)."""
+    if _HEIF[0] is None:
+        try:
+            import pi_heif
+            _HEIF[0] = pi_heif
+        except Exception:
+            _HEIF[0] = False
+    return _HEIF[0] or None
+
+
+def _has_heif():
+    try:
+        import importlib.util
+        return importlib.util.find_spec("pi_heif") is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def heif_image(path, maxdim=None):
+    """HEIC / HEIF → QImage (ya rotada según la foto; HDR a 8 bits)."""
+    h = _heif()
+    if h is None:
+        return QImage()
+    f = h.open_heif(path, convert_hdr_to_8bit=True)
+    w, hh = f.size
+    mode = f.mode
+    fmt = QImage.Format_RGBA8888 if mode in ("RGBA", "RGBa") else QImage.Format_RGB888
+    if mode not in ("RGB", "RGBA", "RGBa"):
+        return QImage()
+    img = QImage(f.data, w, hh, f.stride, fmt).copy()
+    if maxdim and (w > maxdim or hh > maxdim):
+        img = img.scaled(maxdim, maxdim, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    return img
 
 
 def init_formats():
     qt = {bytes(f).decode().lower() for f in QImageReader.supportedImageFormats()}
     QT_FAST.update({"jpg", "jpeg", "png", "webp", "bmp", "gif"} & qt)
+    if _has_heif():
+        QT_FAST.update(HEIF_EXTS)
     if HAS_OIIO:
         for part in oiio.get_string_attribute("extension_list").split(";"):
             if ":" not in part:
@@ -470,12 +510,18 @@ def _oiio_finish(path, settings, maxdim, arr, chroma, is_float, cs_attr, wanted)
 
 
 def qt_thumb(path, maxdim=THUMB_RES):
-    r = QImageReader(path)
-    r.setAutoTransform(True)
-    sz = r.size()
-    if sz.isValid() and (sz.width() > maxdim or sz.height() > maxdim):
-        r.setScaledSize(sz.scaled(maxdim, maxdim, Qt.KeepAspectRatio))
-    img = r.read()
+    if os.path.splitext(path)[1].lower().lstrip(".") in HEIF_EXTS:
+        try:
+            img = heif_image(path, maxdim)
+        except Exception:
+            return QImage()
+    else:
+        r = QImageReader(path)
+        r.setAutoTransform(True)
+        sz = r.size()
+        if sz.isValid() and (sz.width() > maxdim or sz.height() > maxdim):
+            r.setScaledSize(sz.scaled(maxdim, maxdim, Qt.KeepAspectRatio))
+        img = r.read()
     if img.isNull():
         return QImage()
     if img.width() > maxdim or img.height() > maxdim:
@@ -1054,6 +1100,15 @@ def video_info(path, ffprobe):
 
 
 def qt_info(path):
+    if os.path.splitext(path)[1].lower().lstrip(".") in HEIF_EXTS:
+        h = _heif()
+        if h is None:
+            return []
+        f = h.open_heif(path)
+        rows = [("Resolution", f"{f.size[0]} × {f.size[1]}"), ("Format", "HEIF")]
+        if f.info.get("bit_depth", 8) > 8:
+            rows.append(("Bit depth", f"{f.info['bit_depth']}-bit"))
+        return rows
     r = QImageReader(path)
     sz = r.size()
     rows = []
