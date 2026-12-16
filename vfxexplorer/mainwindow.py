@@ -1026,7 +1026,7 @@ class MainWindow(QMainWindow):
         def vsep():
             f = QFrame()
             f.setFixedSize(1, 16)
-            f.setStyleSheet("background:#5c5c5c; border:none;")
+            f.setStyleSheet("background:#3a3a3a; border:none;")   # el gris de siempre
             return f
         sb_left = QWidget()
         sll = QHBoxLayout(sb_left)
