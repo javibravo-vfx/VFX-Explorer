@@ -3598,7 +3598,7 @@ class MainWindow(QMainWindow):
             text = f"Permanently delete {desc}?" + (f"\n({n_files} files)" if n_files > 1 else "") + \
                    "\n\nThis can't be undone."
             ans = self._ask("Delete permanently", text, [("Delete", QMessageBox.DestructiveRole),
-                                                         ("Cancel", QMessageBox.RejectRole)], default="Cancel")
+                                                         ("Cancel", QMessageBox.RejectRole)], default="Delete")   # Enter borra; Esc cancela
             if ans in (None, "Cancel"):
                 return
         elif net:

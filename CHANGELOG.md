@@ -2,7 +2,7 @@
 
 ## 0.70.6
 
-- Delete on a network drive: the confirmation now has **Delete** preselected, so Enter deletes right away (Esc still cancels). Shift+Del (delete permanently) keeps Cancel preselected.
+- Delete confirmations (Del on a network drive and Shift+Del, delete permanently) now have **Delete** preselected, so Enter deletes right away. Esc still cancels.
 
 ## 0.70.5
 
