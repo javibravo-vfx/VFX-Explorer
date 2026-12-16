@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.70.5
+
+- Folders and files are now hidden exactly like in Windows' File Explorer (with «Hidden items» off): only what is marked **Hidden**. A folder that is only marked «System» (common in copies from backups, other drives or a NAS) and names starting with a dot (`.nuke`, `.git`) or `$` are shown now — before they were missing from the list and the folder tree.
+- An item that can't be read (no permission, broken link, cloud file not downloaded) is listed anyway instead of silently disappearing.
+- NAS and system leftovers (`@eaDir`, `#recycle`, `$RECYCLE.BIN`, `System Volume Information`, `desktop.ini`, `Thumbs.db`) stay hidden as before; «Hidden items» shows them.
+
 ## 0.70.4
 
 - The factory departments now have the same task folders as Load example: 1_matchmove textures, import, footage · 6_animation cache · 8_lighting textures, hdri, import, refs, cache (also what the **Defaults** button puts back).

@@ -531,6 +531,29 @@ def group_files(dirpath, files, collapse=True):
 
 
 HIDDEN_NAMES = {"thumbs.db", "desktop.ini", "@eadir", "#recycle", "$recycle.bin", "system volume information"}
+FILE_ATTRIBUTE_HIDDEN = 0x2
+
+
+def hidden_entry(name, attrs=0):
+    """¿Se esconde con «Hidden items» apagado? Como el Explorador de Windows: en Windows solo lo marcado
+    Oculto (una carpeta solo «de sistema», o que empieza con punto como .nuke, se ve); en Linux / macOS,
+    los nombres con punto. La basura de NAS y del sistema (HIDDEN_NAMES) siempre."""
+    if name.lower() in HIDDEN_NAMES:
+        return True
+    if IS_WIN:
+        return bool(attrs & FILE_ATTRIBUTE_HIDDEN)
+    return name.startswith(".")
+
+
+def entry_hidden(de):
+    """hidden_entry de un os.DirEntry: los atributos del propio ítem (sin seguir vínculos)."""
+    attrs = 0
+    if IS_WIN:
+        try:
+            attrs = getattr(de.stat(follow_symlinks=False), "st_file_attributes", 0)
+        except OSError:
+            pass
+    return hidden_entry(de.name, attrs)
 
 
 def scan_dir(path, show_hidden=False, collapse=True, hint=None):
@@ -542,32 +565,44 @@ def scan_dir(path, show_hidden=False, collapse=True, hint=None):
     with os.scandir(path) as it:
         for de in it:
             name = de.name
-            if not show_hidden and (name.startswith(".") or name.lower() in HIDDEN_NAMES):
+            if not show_hidden and entry_hidden(de):
                 continue
+            # un ítem que no se puede leer (sin permiso, vínculo roto, nube sin bajar) se lista igual,
+            # como en el Explorador de Windows: antes desaparecía sin aviso
             try:
                 st = de.stat()
-                if IS_WIN and not show_hidden and getattr(st, "st_file_attributes", 0) & 0x6:
-                    continue
-                if de.is_dir():
-                    dirs.append(Entry(kind="dir", dirpath=path, name=name, path=os.path.join(path, name),
-                                      mtime=st.st_mtime))
-                else:
-                    files.append((name, st.st_size, st.st_mtime))
-                seen.add(name.lower())
             except OSError:
-                continue
+                try:
+                    st = de.stat(follow_symlinks=False)
+                except OSError:
+                    st = None
+            try:
+                is_dir = de.is_dir()
+            except OSError:
+                is_dir = False
+            mtime = st.st_mtime if st else 0
+            if is_dir:
+                dirs.append(Entry(kind="dir", dirpath=path, name=name, path=os.path.join(path, name), mtime=mtime))
+            else:
+                files.append((name, st.st_size if st else 0, mtime))
+            seen.add(name.lower())
     if hint:
         import stat
         added, gone = hint
         for name in added or ():
-            if name.lower() in seen or (not show_hidden and (name.startswith(".") or name.lower() in HIDDEN_NAMES)):
+            if name.lower() in seen:
                 continue
             try:
                 st = os.stat(os.path.join(path, name))
             except OSError:
                 continue
-            if IS_WIN and not show_hidden and getattr(st, "st_file_attributes", 0) & 0x6:
-                continue
+            if not show_hidden:
+                try:
+                    lattrs = getattr(os.lstat(os.path.join(path, name)), "st_file_attributes", 0)
+                except OSError:
+                    lattrs = 0
+                if hidden_entry(name, lattrs):
+                    continue
             if stat.S_ISDIR(st.st_mode):
                 dirs.append(Entry(kind="dir", dirpath=path, name=name, path=os.path.join(path, name), mtime=st.st_mtime))
             else:

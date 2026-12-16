@@ -7,6 +7,8 @@
 
 import os
 
+from .core import entry_hidden
+
 from PySide6.QtCore import Qt, QSize, QRect, QPersistentModelIndex, QTimer, QPointF
 from PySide6.QtGui import QPainter, QPen, QColor, QCursor
 from PySide6.QtWidgets import QTreeView, QTreeWidget, QTreeWidgetItem, QStyledItemDelegate, QStyleOptionViewItem
@@ -610,12 +612,8 @@ class FolderTree(_LinedMixin, QTreeWidget):
                     try:
                         if not d.is_dir():
                             continue
-                        if not show_hidden:
-                            if d.name.startswith((".", "$")):
-                                continue
-                            attrs = getattr(d.stat(follow_symlinks=False), "st_file_attributes", 0)
-                            if attrs & 0x6:            # oculto o de sistema (Windows)
-                                continue
+                        if not show_hidden and entry_hidden(d):      # como el Explorador de Windows
+                            continue
                     except OSError:
                         continue
                     out.append(d.name)

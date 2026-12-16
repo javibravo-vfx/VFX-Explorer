@@ -5,6 +5,8 @@ varios segundos en contestar y la interfaz no tiene que trabarse)."""
 import os
 import threading
 
+from .core import entry_hidden
+
 from PySide6.QtCore import QObject, Signal, Qt, Slot
 
 
@@ -16,12 +18,8 @@ def list_subdirs(path, show_hidden=False):
                 try:
                     if not d.is_dir():
                         continue
-                    if not show_hidden:
-                        if d.name.startswith((".", "$")):
-                            continue
-                        attrs = getattr(d.stat(follow_symlinks=False), "st_file_attributes", 0)
-                        if attrs & 0x6:
-                            continue
+                    if not show_hidden and entry_hidden(d):      # como el Explorador de Windows
+                        continue
                 except OSError:
                     continue
                 out.append(d.name)

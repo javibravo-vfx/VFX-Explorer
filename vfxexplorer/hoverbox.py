@@ -4,6 +4,8 @@
 
 import os
 
+from .core import entry_hidden
+
 from shiboken6 import isValid
 from PySide6.QtCore import Qt, QTimer, QEvent, QPoint, QObject
 from PySide6.QtGui import QCursor, QGuiApplication
@@ -189,7 +191,7 @@ class HoverBox(QFrame):
             with os.scandir(e.path) as it:
                 items = []
                 for d in it:
-                    if d.name.startswith("."):
+                    if entry_hidden(d):
                         continue
                     items.append((not d.is_dir(), d.name.lower(), d.name, d.is_dir()))
                     if len(items) > 400:

@@ -234,6 +234,33 @@ def test_config_v15_keeps_old_pipeline(tmp):
     assert "8_lighting: textures, hdri, import, refs, cache" in p.departments()[0]["tasks"] and p.plates_rel() == "_input"
 
 
+def test_hidden_like_windows_explorer(tmp):
+    """Con «Hidden items» apagado se esconde lo mismo que en el Explorador de Windows."""
+    import vfxexplorer.core as core
+    win = core.IS_WIN
+    try:
+        core.IS_WIN = True
+        assert core.hidden_entry("Proyecto", 0x2)                 # oculto
+        assert core.hidden_entry("Proyecto", 0x6)                 # oculto + sistema
+        assert not core.hidden_entry("Proyecto", 0x4)             # solo sistema: el Explorador la muestra
+        assert not core.hidden_entry("Proyecto", 0x1)             # solo lectura
+        assert not core.hidden_entry(".nuke", 0)                  # punto, sin atributo: se ve
+        assert not core.hidden_entry("$build", 0)
+        assert core.hidden_entry("desktop.ini", 0) and core.hidden_entry("@eaDir", 0)
+        core.IS_WIN = False
+        assert core.hidden_entry(".nuke") and not core.hidden_entry("nuke")
+    finally:
+        core.IS_WIN = win
+    # un ítem que no se puede leer (vínculo roto) se lista igual
+    os.makedirs(os.path.join(tmp, "ok"))
+    try:
+        os.symlink(os.path.join(tmp, "no_existe"), os.path.join(tmp, "roto"))
+    except (OSError, NotImplementedError):
+        return
+    names = {e.name for e in core.scan_dir(tmp)}
+    assert {"ok", "roto"} <= names, names
+
+
 def test_quick_tag_pills():
     from vfxexplorer.core import parse_pill, parse_query, entry_matches, Entry, fold
     label, kws = parse_pill("Explosión: explosion, Blast")
