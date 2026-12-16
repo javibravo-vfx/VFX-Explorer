@@ -2290,9 +2290,10 @@ class FilePane(QFrame):
             if e.kind != "header":
                 counts[e.cat] = counts.get(e.cat, 0) + 1
         parts = []
-        for k, lbl in (("dir", "folders"), ("seq", "sequences"), ("video", "videos"), ("image", "images"),
-                       ("model", "scenes/models"), ("other", "other")):
+        for k, one, lbl in (("dir", "folder", "folders"), ("seq", "sequence", "sequences"), ("video", "video", "videos"),
+                            ("image", "image", "images"), ("model", "scene/model", "scenes/models"),
+                            ("other", "other", "other")):
             if counts.get(k):
-                parts.append(f"{counts[k]} {lbl}")
+                parts.append(f"{counts[k]} {one if counts[k] == 1 else lbl}")
         txt = " · ".join(parts) or "empty"
         self._set_status(f"{prefix} — {txt}" if prefix else txt)

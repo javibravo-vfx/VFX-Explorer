@@ -4,6 +4,7 @@
 
 - HEIC / HEIF thumbnails are much faster: the app now reads the small preview the file already carries (iPhones and most cameras store a 320 px one) instead of decoding the full 12 MP photo. About 0.01 s per thumbnail instead of ~1 s. Files without that preview are still decoded in full, as before.
 - Full-size HEIC decoding (preview, hover, viewer) uses more CPU threads: iPhone photos are stored as 512 px tiles that are decoded in parallel.
+- Status bar laid out like Windows: item count │ selection │ on the left, with gray dividers. The selection reads «1 item selected  2.7 MB» / «10 items selected  24.2 MB» (no size when folders are selected), and the file name is no longer repeated there. Counts use singular when there is one («1 folder»).
 
 ## 0.70.0
 

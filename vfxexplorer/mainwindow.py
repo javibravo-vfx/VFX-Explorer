@@ -145,24 +145,30 @@ def _dot_icon(color, size=10):
 class ElideLabel(QLabel):
     """Texto de la barra de estado que se recorta con «…» en vez de empujar (y pisar) a los botones de al lado."""
 
-    def __init__(self, mode=Qt.ElideMiddle):
+    def __init__(self, mode=Qt.ElideMiddle, fit=False):
         super().__init__()
         self._full = ""
         self._mode = mode
-        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self._fit = fit                       # fit: ocupa lo que mide el texto (y se achica con «…» si no entra)
+        self.setSizePolicy(QSizePolicy.Preferred if fit else QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.setMinimumWidth(0)
 
     def setText(self, text):
         self._full = text or ""
         self.setToolTip(self._full if len(self._full) > 30 else "")
         self._elide()
+        if self._fit:
+            self.updateGeometry()
 
     def text(self):
         return self._full
 
     def sizeHint(self):
         sh = super().sizeHint()
-        sh.setWidth(min(self.fontMetrics().horizontalAdvance(self._full) + 6, 220))
+        fm = self.fontMetrics()
+        pad = max(0, sh.width() - fm.horizontalAdvance(QLabel.text(self)))   # padding del estilo
+        tw = fm.horizontalAdvance(self._full) + pad + 6
+        sh.setWidth(tw if self._fit else min(tw, 220))
         return sh
 
     def minimumSizeHint(self):
@@ -1016,8 +1022,29 @@ class MainWindow(QMainWindow):
 
         # --- barra de estado: cantidad | subcarpetas, filtro, ordenar, ver, ⋯ | selección, tamaño, vistas
         sb = self.statusBar()
-        self.status = ElideLabel(Qt.ElideRight)
-        sb.addWidget(self.status, 1)
+
+        def vsep():
+            f = QFrame()
+            f.setFixedSize(1, 16)
+            f.setStyleSheet("background:#5c5c5c; border:none;")
+            return f
+        sb_left = QWidget()
+        sll = QHBoxLayout(sb_left)
+        sll.setContentsMargins(0, 0, 0, 0)
+        sll.setSpacing(0)
+        self.status = ElideLabel(Qt.ElideRight, fit=True)        # 300 images · 322 other (o un mensaje)
+        self.status_sel = ElideLabel(Qt.ElideRight, fit=True)    # 1 item selected  2.7 MB
+        self.status_sep2 = vsep()
+        sll.addWidget(self.status)
+        sll.addSpacing(4)                         # + el padding de 6 px de las etiquetas: ~10 px a cada lado
+        sll.addWidget(vsep())
+        sll.addSpacing(4)
+        sll.addWidget(self.status_sel)
+        sll.addSpacing(4)
+        sll.addWidget(self.status_sep2)
+        sll.addStretch(1000)
+        self.status_sep2.hide()
+        sb.addWidget(sb_left, 1)
 
         def sbtn(glyph, tip, slot=None, checkable=False):
             b = QToolButton()
@@ -1045,16 +1072,7 @@ class MainWindow(QMainWindow):
         srl.setContentsMargins(10, 0, 4, 0)
         srl.setSpacing(2)
         sb.addPermanentWidget(self.sb_right)
-        sep = QFrame()                            # divisor entre los botones de la izquierda y el archivo
-        sep.setFrameShape(QFrame.VLine)
-        sep.setFixedWidth(1)
-        sep.setStyleSheet("background:#3a3a3a; border:none;")
-        sep.setFixedHeight(16)
-        srl.addWidget(sep)
-        srl.addSpacing(8)
-        self.status_right = ElideLabel()          # solo el nombre del archivo (la ruta completa, en el tooltip)
-        srl.addWidget(self.status_right, 1)
-        srl.addSpacing(10)                        # aire entre el nombre y el slider
+        srl.addStretch(1)
         self.size_slider = QSlider(Qt.Horizontal)
         self.size_slider.setRange(96, 320)
         self.size_slider.setFixedWidth(110)
@@ -1241,10 +1259,10 @@ class MainWindow(QMainWindow):
         self.cmd_left.setFixedWidth(lw - 1)
         rw = (s[2] + hw) if (self.info_area.isVisible() and s[2] > 0) else 0
         self.cmd_right.setFixedWidth(max(self.cmd_right.layout().sizeHint().width(), rw))
-        m = self.sb_right.layout().contentsMargins()          # mínimo: slider + 2 botones + un poco de ruta
+        m = self.sb_right.layout().contentsMargins()          # mínimo: slider + 2 botones
         base = m.left() + m.right() + self.size_slider.width() + self.sb_list.sizeHint().width() \
-            + self.sb_grid.sizeHint().width() + 8 + 1 + 8 + 10
-        self.sb_right.setFixedWidth(max(base + 150, rw))
+            + self.sb_grid.sizeHint().width() + 8
+        self.sb_right.setFixedWidth(max(base, rw))
         # buscador de ancho fijo (no baila) y, lado a lado, cada cabecera alineada con su panel
         self.gsearch_box.setFixedWidth(int(self.width() * 0.19))     # crece con la ventana
         A, B = self.paneA, self.paneB
@@ -2501,10 +2519,18 @@ class MainWindow(QMainWindow):
             return "#4cc2ff"
         return None
 
-    def _status_file(self, path):
-        """Barra de estado: solo el nombre del archivo; la ruta completa queda en el tooltip."""
-        self.status_right.setText(os.path.basename(path.rstrip("\\/")) or path)
-        self.status_right.setToolTip(fwd(path))
+    def _status_selection(self, ents):
+        """Como Windows: «1 item selected  2.7 MB» / «10 items selected  24.2 MB» (sin tamaño si hay carpetas)."""
+        if not ents:
+            self.status_sel.setText("")
+            self.status_sep2.hide()
+            return
+        n = len(ents)
+        txt = f"{n} item{'s' if n != 1 else ''} selected"
+        if not any(e.kind == "dir" for e in ents):
+            txt += "   " + human_size(sum(e.size or 0 for e in ents))
+        self.status_sel.setText(txt)
+        self.status_sep2.show()
 
     def change_extension(self, pane, ents):
         """Cambia solo la extensión de uno o varios archivos (y de todos los frames de una secuencia)."""
@@ -2914,6 +2940,7 @@ class MainWindow(QMainWindow):
         if pane is not self.active:
             return
         ents = pane.selected_entries()
+        self._status_selection(ents)
         if pane is self.libpane:
             if self.cfg["lib_folder_pdf"] and getattr(self, "_lib_cover", None):
                 self._lib_show_cover()            # Cover: el PDF / imagen de la carpeta principal queda fijo
@@ -2928,7 +2955,6 @@ class MainWindow(QMainWindow):
             self.preview.clear()
             self._preview_pm = None          # si no, al redimensionar volvía la imagen anterior
             self.info.setText("")
-            self.status_right.setText("")
             return
         if len(ents) > 1:
             tot = sum(e.size for e in ents)
@@ -2936,7 +2962,6 @@ class MainWindow(QMainWindow):
             self.preview.clear()
             self._preview_pm = None
             self.info.setText(f"<b>{len(ents)} items</b><br>{n_files} files · {human_size(tot)}")
-            self.status_right.setText(f"{len(ents)} selected · {human_size(tot)}")
             return
         self._show_info(ents[0])
 
@@ -2978,7 +3003,6 @@ class MainWindow(QMainWindow):
         self.preview.clear()
         self._preview_pm = None
         self.info.setText("")
-        self.status_right.setText("")
 
     COVER_WORDS = ("cover", "portada", "preview", "thumb", "thumbnail", "poster", "folder", "front", "tapa")
 
@@ -3128,7 +3152,6 @@ class MainWindow(QMainWindow):
             self.pdf_pages.append(lb)
         self.details_stack.setCurrentIndex(2)
         self.pdf_area.verticalScrollBar().setValue(0)
-        self._status_file(e.path)
         self._pdf_src = (e.path, min(n, 40))
         QTimer.singleShot(0, lambda t=self.pdf_token: self._pdf_render_next(t, 0))
         return True
@@ -3211,7 +3234,6 @@ class MainWindow(QMainWindow):
         self.text_meta.setText(f"{human_size(e.size)} · {txt.count(chr(10)) + 1} lines · {fmt_time(e.mtime)} · "
                                f"{fwd(e.dirpath)}")
         self.details_stack.setCurrentIndex(1)
-        self._status_file(e.path)
         return True
 
     def _show_info(self, e):
@@ -3247,7 +3269,6 @@ class MainWindow(QMainWindow):
             f"<div style='font-size:10pt; font-weight:bold; color:#eee;'>{soft(e.name)}</div><table width='100%'>"
             + "".join(f"<tr><td class='k'>{k}</td><td>{v}</td></tr>" for k, v in rows))
         self.info.setText(self._info_base + "</table>")
-        self._status_file(e.pattern_path("hash"))
         ffprobe = find_tool(self.cfg["ffmpeg"], "ffprobe")
         self.thumbs.storage_pools.for_path(e.path).start(InfoTask(self.info_token, e, ffprobe, self.thumbs.index,
                                         bool(self.cfg["sidecar_previews"]), self.info_signals))
