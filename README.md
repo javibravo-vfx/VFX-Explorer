@@ -44,3 +44,11 @@ Supports EXR, HDR, JPG, PNG, DPX, TIFF, TX, PSD, TGA, MOV, MP4, MXF and more.
 [User guide & shortcuts](docs/USER-GUIDE.md) · [Release notes](https://github.com/javibravo-vfx/VFX-Explorer/releases)
 
 Created by **Javi Bravo**.
+
+---
+
+<p align="center">If this makes digging through your sequences easier and you'd like to support the project, buy me a coffee! ☕</p>
+
+<p align="center">
+  <a href="https://ko-fi.com/R6R51FQ52H"><img src="assets/kofi-support.svg" width="212" alt="Support me on Ko-fi"></a>
+</p>
