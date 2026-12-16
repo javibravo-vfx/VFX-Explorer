@@ -247,10 +247,18 @@ def test_hidden_like_windows_explorer(tmp):
         assert not core.hidden_entry(".nuke", 0)                  # punto, sin atributo: se ve
         assert not core.hidden_entry("$build", 0)
         assert core.hidden_entry("desktop.ini", 0) and core.hidden_entry("@eaDir", 0)
+        # Settings › Hidden items: sistema y punto también, sin @eaDir, con patrones propios
+        core.set_hide_rules(True, True, True, "#recycle, _old, *.tmp")
+        assert core.hidden_entry("Proyecto", 0x4) and core.hidden_entry(".nuke", 0)
+        assert not core.hidden_entry("@eaDir", 0) and core.hidden_entry("_OLD", 0) and core.hidden_entry("a.tmp", 0)
+        core.set_hide_rules(False, False, False, "")
+        assert not core.hidden_entry("Proyecto", 0x2) and not core.hidden_entry("desktop.ini", 0)
+        core.set_hide_rules()
         core.IS_WIN = False
         assert core.hidden_entry(".nuke") and not core.hidden_entry("nuke")
     finally:
         core.IS_WIN = win
+        core.set_hide_rules()
     # un ítem que no se puede leer (vínculo roto) se lista igual
     os.makedirs(os.path.join(tmp, "ok"))
     try:

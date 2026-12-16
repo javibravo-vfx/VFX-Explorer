@@ -5,6 +5,7 @@
 - Folders and files are now hidden exactly like in Windows' File Explorer (with «Hidden items» off): only what is marked **Hidden**. A folder that is only marked «System» (common in copies from backups, other drives or a NAS) and names starting with a dot (`.nuke`, `.git`) or `$` are shown now — before they were missing from the list and the folder tree.
 - An item that can't be read (no permission, broken link, cloud file not downloaded) is listed anyway instead of silently disappearing.
 - NAS and system leftovers (`@eaDir`, `#recycle`, `$RECYCLE.BIN`, `System Volume Information`, `desktop.ini`, `Thumbs.db`) stay hidden as before; «Hidden items» shows them.
+- New **Settings › General › Hidden items**: what is hidden while «Hidden items» is off — items marked Hidden by Windows (on), items marked System (off), names starting with a dot (off) and an **Always hide** list of names or patterns (`*`, `?`) that starts with the NAS leftovers above. Turning on System and dot brings back the old behaviour; add `_old` or `*.tmp` to hide your own. It applies to the list, the folder tree and Hover Box.
 
 ## 0.70.4
 

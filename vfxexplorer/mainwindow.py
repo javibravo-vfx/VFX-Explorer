@@ -251,7 +251,9 @@ class MainWindow(QMainWindow):
         init_formats()
         self.data_dir = data_dir()
         self.cfg = Config(os.path.join(self.data_dir, "config.json"))
-        from .core import set_seq_pads
+        from .core import set_seq_pads, set_hide_rules
+        set_hide_rules(self.cfg["hide_attr_hidden"] is not False, bool(self.cfg["hide_attr_system"]),
+                       bool(self.cfg["hide_dot_names"]), self.cfg["hide_always"])
         set_seq_pads(self.cfg["seq_pads"])        # qué largos de número son secuencia (Settings: «####, #####»)
         from .core import set_split_seqs, set_drive_aliases
         set_split_seqs(self.cfg["seq_split"])     # secuencias separadas a mano (del workspace)

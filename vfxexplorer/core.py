@@ -532,17 +532,35 @@ def group_files(dirpath, files, collapse=True):
 
 HIDDEN_NAMES = {"thumbs.db", "desktop.ini", "@eadir", "#recycle", "$recycle.bin", "system volume information"}
 FILE_ATTRIBUTE_HIDDEN = 0x2
+FILE_ATTRIBUTE_SYSTEM = 0x4
+DEFAULT_HIDE_ALWAYS = "@eaDir, #recycle, $RECYCLE.BIN, System Volume Information, desktop.ini, Thumbs.db"
+
+# Settings › General › Hidden items (qué se esconde con «Hidden items» apagado)
+HIDE_RULES = {"hidden": True, "system": False, "dot": False,
+              "always": [p.strip().lower() for p in DEFAULT_HIDE_ALWAYS.split(",")]}
+
+
+def set_hide_rules(hidden=True, system=False, dot=False, always=DEFAULT_HIDE_ALWAYS):
+    HIDE_RULES.update(hidden=bool(hidden), system=bool(system), dot=bool(dot),
+                      always=[p.strip().lower() for p in str(always or "").replace("\n", ",").split(",") if p.strip()])
 
 
 def hidden_entry(name, attrs=0):
-    """¿Se esconde con «Hidden items» apagado? Como el Explorador de Windows: en Windows solo lo marcado
-    Oculto (una carpeta solo «de sistema», o que empieza con punto como .nuke, se ve); en Linux / macOS,
-    los nombres con punto. La basura de NAS y del sistema (HIDDEN_NAMES) siempre."""
-    if name.lower() in HIDDEN_NAMES:
+    """¿Se esconde con «Hidden items» apagado? Según Settings › General › Hidden items; de fábrica como el
+    Explorador de Windows (solo lo marcado Oculto) más la basura de NAS y del sistema. Fuera de Windows,
+    los nombres con punto se esconden siempre (es lo que significa ahí)."""
+    import fnmatch
+    low = name.lower()
+    if any(fnmatch.fnmatchcase(low, p) for p in HIDE_RULES["always"]):
+        return True
+    if (HIDE_RULES["dot"] or not IS_WIN) and name.startswith("."):
         return True
     if IS_WIN:
-        return bool(attrs & FILE_ATTRIBUTE_HIDDEN)
-    return name.startswith(".")
+        if HIDE_RULES["hidden"] and attrs & FILE_ATTRIBUTE_HIDDEN:
+            return True
+        if HIDE_RULES["system"] and attrs & FILE_ATTRIBUTE_SYSTEM:
+            return True
+    return False
 
 
 def entry_hidden(de):
@@ -1122,7 +1140,11 @@ class Config:
         "splitter_left3": "",
         "hidden_sys": ["onedrive"],
         "collapse_seqs": True,
-        "seq_pads": "####, #####",      # qué largos de número son secuencia (render_0001.exr, render_10000.exr)
+        "seq_pads": "####, #####",
+        "hide_attr_hidden": True,       # Hidden items apagado: esconde lo marcado Oculto (como el Explorador)
+        "hide_attr_system": False,      # … lo marcado Sistema
+        "hide_dot_names": False,        # … los nombres con punto (.nuke, .git)
+        "hide_always": DEFAULT_HIDE_ALWAYS,  # … estos nombres / patrones siempre      # qué largos de número son secuencia (render_0001.exr, render_10000.exr)
         "seq_split": [],
         "drive_names": {},              # nombre propio de los discos (solo en la app)
         "history_max": 10,              # ← / →: cuántas carpetas recuerda cada pestaña

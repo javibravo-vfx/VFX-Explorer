@@ -1913,9 +1913,34 @@ class SettingsDialog(QDialog):
         self.threads.setRange(1, 16)
         self.threads.setValue(int(cfg["threads"]))
         lay.addRow("Thumbnail threads:", self.threads)
-        self.hidden = QCheckBox("Show hidden files and folders")
+        lay.addRow(_sec_label("HIDDEN ITEMS"))
+        self.hidden = QCheckBox("Show hidden items   (the same as View › Hidden items)")
         self.hidden.setChecked(bool(cfg["show_hidden"]))
         lay.addRow("", self.hidden)
+        lay.addRow("", _hint("With it off, hide:"))
+
+        def _indent(w):
+            box = QWidget()
+            h = QHBoxLayout(box)
+            h.setContentsMargins(22, 0, 0, 0)
+            h.addWidget(w)
+            h.addStretch(1)
+            return box
+        self.h_hidden = QCheckBox("Items marked Hidden by Windows   (like File Explorer)")
+        self.h_hidden.setChecked(cfg["hide_attr_hidden"] is not False)
+        self.h_system = QCheckBox("Items marked System")
+        self.h_system.setChecked(bool(cfg["hide_attr_system"]))
+        self.h_dot = QCheckBox("Names starting with a dot   (.nuke, .git)")
+        self.h_dot.setChecked(bool(cfg["hide_dot_names"]))
+        for w in (self.h_hidden, self.h_system, self.h_dot):
+            lay.addRow("", _indent(w))
+        from .core import DEFAULT_HIDE_ALWAYS
+        self.h_always = QLineEdit(cfg["hide_always"] if cfg["hide_always"] is not None else DEFAULT_HIDE_ALWAYS)
+        self.h_always.setPlaceholderText("none   (e.g. " + DEFAULT_HIDE_ALWAYS + ")")
+        lay.addRow("Always hide:", self.h_always)
+        lay.addRow("", _hint("Names or patterns separated by commas, not case sensitive: * any text, ? one character "
+                             "(e.g. _old, *.tmp). Applies to the list, the folder tree and Hover Box. "
+                             "Default = what Windows' File Explorer hides, plus NAS leftovers."))
         self.hideext = QCheckBox("Hide file extensions in Name (the Type column shows them; renaming keeps the extension)")
         self.hideext.setToolTip("To change an extension: right click › Change extension…")
         self.hideext.setChecked(cfg["hide_extensions"] is not False)
@@ -2288,7 +2313,13 @@ class SettingsDialog(QDialog):
                  json.dumps(cfg["pipeline_departments"]), cfg["pipeline_only_depts"])
         from .core import parse_seq_pads, set_seq_pads, DEFAULT_SEQ_PADS
         pads = ", ".join("#" * n for n in sorted(parse_seq_pads(self.seqd.text()))) or DEFAULT_SEQ_PADS
-        listing_changed = hidden_changed or cfg["folder_sizes"] != self.fsizes.isChecked() \
+        from .core import set_hide_rules
+        hide = (self.h_hidden.isChecked(), self.h_system.isChecked(), self.h_dot.isChecked(), self.h_always.text().strip())
+        hide_changed = hide != (cfg["hide_attr_hidden"] is not False, bool(cfg["hide_attr_system"]),
+                                bool(cfg["hide_dot_names"]), (cfg["hide_always"] or "").strip())
+        cfg["hide_attr_hidden"], cfg["hide_attr_system"], cfg["hide_dot_names"], cfg["hide_always"] = hide
+        set_hide_rules(*hide)
+        listing_changed = hidden_changed or hide_changed or cfg["folder_sizes"] != self.fsizes.isChecked() \
             or parse_seq_pads(cfg["seq_pads"] or DEFAULT_SEQ_PADS) != parse_seq_pads(pads)
         cfg["seq_pads"] = pads
         set_seq_pads(pads)
