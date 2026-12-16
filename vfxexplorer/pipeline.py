@@ -39,6 +39,33 @@ DEFAULT_DEPTS = [
 ]
 
 
+# Ejemplo completo del panel Pipeline (Settings › Pipeline ▸ Load example): un estudio real, listo para usar.
+# Los Studio Toolbars traen el mismo (stm_pipeline.EXAMPLE_SETUP).
+EXAMPLE_PIPELINE = {
+    "pipeline_root": "T:",
+    "pipeline_prefix": "VFX-",
+    "pipeline_seq_show": "[0-9]*",
+    "pipeline_seq_exclude": "3D,SOURCE,FOOTAGE,AUDIO,RENDER",
+    "pipeline_shot_show": "{project}_*",
+    "pipeline_shot_hide": "_*",
+    "pipeline_departments": [
+        {"name": "3D", "has_tasks": True,
+         "tasks": "1_matchmove: textures, import, footage\n2_model: textures\n3_retopo: textures\n4_rigging: textures\n"
+                  "5_shaders: textures\n6_animation: cache\n7_fx: textures, cache\n8_lighting: textures, hdri, import, refs, cache",
+         "folders": "1_projects, 2_review, 3_publish"},
+        {"name": "DMP", "has_tasks": False, "tasks": "", "folders": "1_projects, 2_review, 3_publish"},
+        {"name": "Comp", "has_tasks": False, "tasks": "", "folders": "0_assets, 1_projects, 2_prerenders, 3_review, 4_publish"},
+    ],
+    "pipeline_plates": "_input",
+    "pipeline_refs": "_input/refs",
+    "pipeline_only_depts": False,
+    "pipeline_dept_case": "upper",
+    "pipeline_task_case": "cap",
+    "pipeline_hide_prefix": True,
+    "pipeline_location": "center",
+}
+
+
 def legacy_departments(cfg):
     """Arma la lista de departamentos desde la config de antes de 0.18 (sin perder lo que se había tocado)."""
     import copy
@@ -178,6 +205,8 @@ class Pipeline:
 
     def _legacy_input(self):
         """Config vieja: «_input» con «plates, refs» → (_input/plates, _input/refs)."""
+        if self.cfg["pipeline_input"] is None and self.cfg["pipeline_input_subs"] is None:
+            return "_input", ""                       # instalación nueva: plates directo en _input, sin references
         inp = (self.cfg["pipeline_input"] or "_input").strip().strip("\\/") or "_input"
         v = self.cfg["pipeline_input_subs"]
         subs = split_list("plates, refs" if v is None else v)

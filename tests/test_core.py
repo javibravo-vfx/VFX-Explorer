@@ -312,8 +312,12 @@ def test_pipeline_plates_refs(tmp):
             return self.get(k)
     shot = os.path.join(tmp, "VFX-MOR", "101", "MOR_101_010")
     os.makedirs(shot)
-    # config vieja: _input con plates, refs
+    # instalación nueva: plates directo en _input, sin references
     p = Pipeline(C(pipeline_root=tmp, pipeline_prefix="VFX-", pipeline_seq_exclude=""))
+    assert p.plates_rel() == "_input" and p.refs_rel() == "", (p.plates_rel(), p.refs_rel())
+    # config vieja: _input con plates, refs
+    p = Pipeline(C(pipeline_root=tmp, pipeline_prefix="VFX-", pipeline_seq_exclude="", pipeline_input="_input",
+                   pipeline_input_subs="plates, refs"))
     assert p.plates_rel() == "_input/plates" and p.refs_rel() == "_input/refs"
     p = Pipeline(C(pipeline_root=tmp, pipeline_prefix="VFX-", pipeline_seq_exclude="", pipeline_input="IN",
                    pipeline_input_subs=""))

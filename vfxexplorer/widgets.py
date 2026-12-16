@@ -1808,6 +1808,11 @@ class DeptEditor(QWidget):
         self.lst.item(row).setText(self._label(row, d))
         self._sync_ui()
 
+    def set_value(self, deps):
+        import copy
+        self.deps = copy.deepcopy(list(deps))
+        self._fill(0)
+
     def _add(self):
         self.deps.append({"name": "New", "has_tasks": False, "tasks": "", "folders": "1_projects, 2_review, 3_publish"})
         self._fill(len(self.deps) - 1)
@@ -1972,14 +1977,9 @@ class SettingsDialog(QDialog):
                             "the fields below only narrow what the dropdowns list. Empty prefix = every folder "
                             "in the root is a project."))
         example = QPushButton("Load example")
-        example.setToolTip("Fills root, prefix and folder filters with an example setup:\n"
-                         "T:  ·  VFX-  ·  sequences [0-9]* (not 3D, SOURCE, FOOTAGE, AUDIO, RENDER)  ·  shots {project}_*\n"
-                         "Applied when you press OK.")
-        def load_example():
-            self.p_root.setText("T:"); self.p_prefix.setText("VFX-")
-            self.p_sshow.setText("[0-9]*"); self.p_excl.setText("3D,SOURCE,FOOTAGE,AUDIO,RENDER")
-            self.p_shshow.setText("{project}_*"); self.p_shhide.setText("")
-        example.clicked.connect(load_example)
+        example.setToolTip("Fills the whole Pipeline page with a ready-made studio setup: root, prefix, filters,\n"
+                         "departments and tasks, plates, references and dropdowns. Applied when you press OK.")
+        example.clicked.connect(self._load_example_pipeline)
         pl.addRow("", example)
         pl.addRow(_sec_label("SEQUENCE / EPISODE"))
         pl.addRow("Only folders like:", self.p_sshow)
@@ -1994,7 +1994,7 @@ class SettingsDialog(QDialog):
         pl.addRow(self.p_deps)
         pipe = app.pipeline
         self.p_input = QLineEdit(pipe.plates_rel())
-        self.p_input.setPlaceholderText("_input/plates")
+        self.p_input.setPlaceholderText("_input")
         pl.addRow(_sec_label("PLATES"))
         pl.addRow("Input folder:", self.p_input)
         pl.addRow("", _hint("Path inside the shot where the plates arrive. Subfolders allowed: "
@@ -2323,6 +2323,20 @@ class SettingsDialog(QDialog):
 # Tema
 # ----------------------------------------------------------------------------
 
+
+    def _load_example_pipeline(self):
+        """Settings › Pipeline ▸ Load example: fills every field of the page (applied with OK)."""
+        from .pipeline import EXAMPLE_PIPELINE as E
+        self.p_root.setText(E["pipeline_root"]); self.p_prefix.setText(E["pipeline_prefix"])
+        self.p_sshow.setText(E["pipeline_seq_show"]); self.p_excl.setText(E["pipeline_seq_exclude"])
+        self.p_shshow.setText(E["pipeline_shot_show"]); self.p_shhide.setText(E["pipeline_shot_hide"])
+        self.p_deps.set_value(E["pipeline_departments"])
+        self.p_input.setText(E["pipeline_plates"]); self.p_refs.setText(E["pipeline_refs"])
+        self.p_only.setChecked(E["pipeline_only_depts"])
+        self.p_dcase.setCurrentIndex(max(0, self.p_dcase.findData(E["pipeline_dept_case"])))
+        self.p_tcase.setCurrentIndex(max(0, self.p_tcase.findData(E["pipeline_task_case"])))
+        self.p_hidepre.setChecked(E["pipeline_hide_prefix"])
+        self.p_loc.setCurrentIndex(max(0, self.p_loc.findData(E["pipeline_location"])))
 from .startup_boost import WIN11_FONT, UI_FONTS, pick_ui_font, ui_font  # noqa: E402,F401
 
 

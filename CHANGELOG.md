@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.70.3
+
+- Settings › Pipeline ▸ **Load example** now fills the whole page with a ready-made studio setup: root `T:`, prefix `VFX-`, Sequence `[0-9]*` / not `3D, SOURCE, FOOTAGE, AUDIO, RENDER`, Shots `{project}_*` / not `_*`, departments 3D · DMP · Comp with their tasks and folders, plates `_input`, references `_input/refs` and the dropdown options. The same setup as the Studio Toolbars' Load example.
+- New installs put the plates straight in `_input` (no `plates` subfolder) and have no references folder; settings already saved keep theirs.
+
 ## 0.70.2
 
 - Pipeline: nothing is filtered by default — no project prefix (every folder in the root is a project) and every Sequence / Episode and Shot folder listed — so a studio with another layout always sees all its folders. The old defaults (`VFX-`, `[0-9]*`, `3D, SOURCE, FOOTAGE, AUDIO, RENDER`, `{project}_*`) are now grey examples in the empty fields, and **Load example** (Settings ▸ Pipeline) fills them in one click. Settings already saved keep their values (VFX Explorer saves every setting, so an existing install doesn't change). Same defaults as the Studio Toolbars.
