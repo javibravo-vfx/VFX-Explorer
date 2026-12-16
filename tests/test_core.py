@@ -447,6 +447,15 @@ def test_heif(tmp):
     assert not im.isNull() and not im.hasAlphaChannel()
     assert dict(imaging.qt_info(os.path.join(data, "sample.heic")))["Resolution"] == "640 × 400"
     assert imaging.qt_thumb(os.path.join(tmp, "missing.heic")).isNull()
+    # miniatura embebida (como las del iPhone): se usa para el thumb, derecha y sin decodificar la foto entera
+    st = os.path.join(data, "sample_thumb.heic")
+    t = imaging.heif_embedded_thumb(st, 320)
+    assert t is not None and (t.width(), t.height()) == (240, 320)
+    c = t.pixelColor(t.width() - 20, 20)                   # la esquina roja quedó arriba a la derecha
+    assert c.red() > 180 and c.green() < 90, c.name()
+    assert imaging.heif_embedded_thumb(st, 1000) is None    # no alcanza: decodifica entera
+    big = imaging.heif_image(st, 1000)
+    assert (big.width(), big.height()) == (750, 1000)
     e = Entry(kind="file", dirpath=data, name="sample.heic", path=os.path.join(data, "sample.heic"), ext=".heic")
     f = Entry(kind="file", dirpath=data, name="x.jpg", path=os.path.join(data, "x.jpg"), ext=".jpg")
     from vfxexplorer.core import parse_query

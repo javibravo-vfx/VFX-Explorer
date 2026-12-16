@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.70.1
+
+- HEIC / HEIF thumbnails are much faster: the app now reads the small preview the file already carries (iPhones and most cameras store a 320 px one) instead of decoding the full 12 MP photo. About 0.01 s per thumbnail instead of ~1 s. Files without that preview are still decoded in full, as before.
+- Full-size HEIC decoding (preview, hover, viewer) uses more CPU threads: iPhone photos are stored as 512 px tiles that are decoded in parallel.
+
 ## 0.70.0
 
 - HEIC / HEIF photos (iPhone and other phones) now have thumbnails, a preview in Details and the hover enlarge, and open in the VFX Library viewer. They are shown upright, using the photo's orientation.

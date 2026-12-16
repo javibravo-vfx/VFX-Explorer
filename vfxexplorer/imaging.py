@@ -7,6 +7,7 @@ import time
 import hashlib
 import importlib.util
 import heapq
+import ctypes
 import threading
 import subprocess
 from collections import OrderedDict
@@ -151,6 +152,8 @@ def _heif():
     if _HEIF[0] is None:
         try:
             import pi_heif
+            # las fotos del iPhone vienen en mosaicos de 512 px: libheif los decodifica en paralelo
+            pi_heif.options.DECODE_THREADS = max(4, min(16, os.cpu_count() or 4))
             _HEIF[0] = pi_heif
         except Exception:
             _HEIF[0] = False
@@ -165,11 +168,132 @@ def _has_heif():
         return False
 
 
+# ----------------------------------------------------------------------------
+# Miniatura embebida: los HEIC del iPhone (y casi todas las cámaras) traen una de 320 px.
+# pi-heif no la expone, así que se le pide directo a la libheif que ya trae (ctypes).
+# Decodificar 320 px en vez de 12 MP es ~50× más rápido. Si algo falla, se decodifica entera.
+# ----------------------------------------------------------------------------
+
+_LH = [None]
+
+
+class _HeifErr(ctypes.Structure):
+    _fields_ = [("code", ctypes.c_int), ("subcode", ctypes.c_int), ("message", ctypes.c_char_p)]
+
+
+def _libheif():
+    if _LH[0] is None:
+        _LH[0] = False
+        try:
+            import glob
+            import _pi_heif                      # carga la libheif en el proceso
+            base = os.path.dirname(_pi_heif.__file__)
+            pats = ["libheif*.dll", "libheif*.so*", os.path.join("pi_heif.libs", "libheif*.so*"), "libheif*.dylib",
+                    os.path.join("pi_heif.libs", "libheif*.dylib")]
+            libs = [f for pat in pats for f in glob.glob(os.path.join(base, pat))]
+            if libs:
+                L = ctypes.CDLL(libs[0])
+                vp, E, i = ctypes.c_void_p, _HeifErr, ctypes.c_int
+                for name, res, args in (
+                        ("heif_context_alloc", vp, []),
+                        ("heif_context_free", None, [vp]),
+                        ("heif_context_read_from_memory_without_copy", E, [vp, ctypes.c_char_p, ctypes.c_size_t, vp]),
+                        ("heif_context_get_primary_image_handle", E, [vp, ctypes.POINTER(vp)]),
+                        ("heif_image_handle_get_number_of_thumbnails", i, [vp]),
+                        ("heif_image_handle_get_list_of_thumbnail_IDs", i, [vp, ctypes.POINTER(ctypes.c_uint32), i]),
+                        ("heif_image_handle_get_thumbnail", E, [vp, ctypes.c_uint32, ctypes.POINTER(vp)]),
+                        ("heif_image_handle_get_width", i, [vp]),
+                        ("heif_image_handle_get_height", i, [vp]),
+                        ("heif_image_handle_has_alpha_channel", i, [vp]),
+                        ("heif_image_handle_release", None, [vp]),
+                        ("heif_decode_image", E, [vp, ctypes.POINTER(vp), i, i, vp]),
+                        ("heif_image_get_plane_readonly", ctypes.POINTER(ctypes.c_uint8), [vp, i, ctypes.POINTER(i)]),
+                        ("heif_image_get_width", i, [vp, i]),
+                        ("heif_image_get_height", i, [vp, i]),
+                        ("heif_image_release", None, [vp])):
+                    fn = getattr(L, name)
+                    fn.restype, fn.argtypes = res, args
+                _LH[0] = L
+        except Exception:
+            _LH[0] = False
+    return _LH[0] or None
+
+
+def heif_embedded_thumb(path, maxdim):
+    """La miniatura que trae el archivo, si alcanza para maxdim (ya rotada). None si no hay o no sirve."""
+    L = _libheif()
+    if L is None:
+        return None
+    with open(path, "rb") as fh:
+        data = fh.read()
+    vp = ctypes.c_void_p
+    ctx = L.heif_context_alloc()
+    if not ctx:
+        return None
+    prim, th, img = vp(), vp(), vp()
+    try:
+        if L.heif_context_read_from_memory_without_copy(ctx, data, len(data), None).code:
+            return None
+        if L.heif_context_get_primary_image_handle(ctx, ctypes.byref(prim)).code:
+            return None
+        n = L.heif_image_handle_get_number_of_thumbnails(prim)
+        if n <= 0:
+            return None
+        full = max(L.heif_image_handle_get_width(prim), L.heif_image_handle_get_height(prim))
+        need = min(maxdim, full) * 0.9
+        ids = (ctypes.c_uint32 * n)()
+        n = L.heif_image_handle_get_list_of_thumbnail_IDs(prim, ids, n)
+        best = None                                   # la más chica que alcance
+        for k in range(n):
+            h = vp()
+            if L.heif_image_handle_get_thumbnail(prim, ids[k], ctypes.byref(h)).code:
+                continue
+            side = max(L.heif_image_handle_get_width(h), L.heif_image_handle_get_height(h))
+            if side >= need and (best is None or side < best[0]):
+                if best:
+                    L.heif_image_handle_release(best[1])
+                best = (side, h)
+            else:
+                L.heif_image_handle_release(h)
+        if best is None:
+            return None
+        th = best[1]
+        alpha = bool(L.heif_image_handle_has_alpha_channel(th))
+        # colorspace RGB = 1 · chroma interleaved RGB = 10 / RGBA = 11 · canal interleaved = 10
+        if L.heif_decode_image(th, ctypes.byref(img), 1, 11 if alpha else 10, None).code:
+            return None
+        w, hh = L.heif_image_get_width(img, 10), L.heif_image_get_height(img, 10)
+        stride = ctypes.c_int()
+        ptr = L.heif_image_get_plane_readonly(img, 10, ctypes.byref(stride))
+        if not ptr or w <= 0 or hh <= 0:
+            return None
+        buf = ctypes.string_at(ptr, stride.value * hh)
+        fmt = QImage.Format_RGBA8888 if alpha else QImage.Format_RGB888
+        return QImage(buf, w, hh, stride.value, fmt).copy()
+    finally:
+        if img:
+            L.heif_image_release(img)
+        if th:
+            L.heif_image_handle_release(th)
+        if prim:
+            L.heif_image_handle_release(prim)
+        L.heif_context_free(ctx)
+
+
 def heif_image(path, maxdim=None):
     """HEIC / HEIF → QImage (ya rotada según la foto; HDR a 8 bits)."""
     h = _heif()
     if h is None:
         return QImage()
+    if maxdim and maxdim <= THUMB_RES * 2:
+        try:
+            t = heif_embedded_thumb(path, maxdim)
+        except Exception:
+            t = None
+        if t is not None and not t.isNull():
+            if t.width() > maxdim or t.height() > maxdim:
+                t = t.scaled(maxdim, maxdim, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            return t
     f = h.open_heif(path, convert_hdr_to_8bit=True)
     w, hh = f.size
     mode = f.mode
