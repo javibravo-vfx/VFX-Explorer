@@ -1062,7 +1062,7 @@ class Config:
         # 0.6
         "folder_color": "yellow",       # yellow (Windows) | blue
         "splitter_left2": "",
-        "cfg_version": 14,
+        "cfg_version": 15,
         "pipeline_task_depts": None,    # None = "3D": departamentos que tienen tasks
         "pipeline_stages": None,        # None = "1_projects, 2_review, 3_publish"
         "pipeline_templates": {},       # (0.17, reemplazado por pipeline_departments)
@@ -1168,6 +1168,14 @@ class Config:
             if int(saved.get("cfg_version", 0)) < 14:           # 0.27.1: Fotos con anterior/siguiente en esta PC
                 self.data.pop("image_opener", None)          # (opción vieja, ya no existe)
                 self.data["cfg_version"] = 14
+            if int(saved.get("cfg_version", 0)) < 15:           # 0.70.4: nuevos defaults de pipeline
+                # una instalación que ya se usaba sigue viendo sus departamentos y plates de antes
+                if self.data.get("pipeline_departments") is None:
+                    from .pipeline import legacy_departments, _LEGACY_DEPTS
+                    self.data["pipeline_departments"] = legacy_departments(self, _LEGACY_DEPTS)
+                if all(self.data.get(k) is None for k in ("pipeline_plates", "pipeline_input", "pipeline_input_subs")):
+                    self.data["pipeline_input_subs"] = "plates, refs"
+                self.data["cfg_version"] = 15
         except Exception:
             pass
 

@@ -220,6 +220,20 @@ def test_pipeline_any_names(tmp):
     assert p.parse(os.path.join(tmp, "elsewhere", "VFX-DEMO", "EP01")) is None      # fuera del root
 
 
+def test_config_v15_keeps_old_pipeline(tmp):
+    """Una config que ya existía conserva departamentos y plates de antes; una nueva usa los de ahora."""
+    import json as _j
+    from vfxexplorer.core import Config
+    from vfxexplorer.pipeline import Pipeline
+    old = os.path.join(tmp, "old.json")
+    _j.dump({"cfg_version": 14, "pipeline_departments": None, "pipeline_plates": None, "pipeline_input": None,
+             "pipeline_input_subs": None, "pipeline_templates": {}}, open(old, "w"))
+    c = Config(old); p = Pipeline(c)
+    assert "8_lighting: textures, cache, import" in p.departments()[0]["tasks"] and p.plates_rel() == "_input/plates"
+    c = Config(os.path.join(tmp, "new.json")); p = Pipeline(c)
+    assert "8_lighting: textures, hdri, import, refs, cache" in p.departments()[0]["tasks"] and p.plates_rel() == "_input"
+
+
 def test_quick_tag_pills():
     from vfxexplorer.core import parse_pill, parse_query, entry_matches, Entry, fold
     label, kws = parse_pill("Explosión: explosion, Blast")

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.70.4
+
+- The factory departments now have the same task folders as Load example: 1_matchmove textures, import, footage · 6_animation cache · 8_lighting textures, hdri, import, refs, cache (also what the **Defaults** button puts back).
+- An install already in use keeps the departments and plates folder it had: they are written into its settings once.
+
 ## 0.70.3
 
 - Settings › Pipeline ▸ **Load example** now fills the whole page with a ready-made studio setup: root `T:`, prefix `VFX-`, Sequence `[0-9]*` / not `3D, SOURCE, FOOTAGE, AUDIO, RENDER`, Shots `{project}_*` / not `_*`, departments 3D · DMP · Comp with their tasks and folders, plates `_input`, references `_input/refs` and the dropdown options. The same setup as the Studio Toolbars' Load example.

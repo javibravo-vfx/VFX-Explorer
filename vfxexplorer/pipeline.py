@@ -31,8 +31,8 @@ STM_DEFAULTS = {
 # El ＋ de la barra crea tasks y departamentos con esta plantilla.
 DEFAULT_DEPTS = [
     {"name": "3D", "has_tasks": True,
-     "tasks": "1_matchmove: footage, textures\n2_model: textures\n3_retopo: textures\n4_rigging: textures\n"
-              "5_shaders: textures\n6_animation: textures\n7_fx: textures, cache\n8_lighting: textures, cache, import",
+     "tasks": "1_matchmove: textures, import, footage\n2_model: textures\n3_retopo: textures\n4_rigging: textures\n"
+              "5_shaders: textures\n6_animation: cache\n7_fx: textures, cache\n8_lighting: textures, hdri, import, refs, cache",
      "folders": "1_projects, 2_review, 3_publish"},
     {"name": "DMP", "has_tasks": False, "tasks": "", "folders": "1_projects, 2_review, 3_publish"},
     {"name": "Comp", "has_tasks": False, "tasks": "", "folders": "0_assets, 1_projects, 2_prerenders, 3_review, 4_publish"},
@@ -66,10 +66,22 @@ EXAMPLE_PIPELINE = {
 }
 
 
-def legacy_departments(cfg):
-    """Arma la lista de departamentos desde la config de antes de 0.18 (sin perder lo que se había tocado)."""
+# Los de fábrica hasta 0.70.3: una config vieja (sin pipeline_departments) los sigue viendo igual
+_LEGACY_DEPTS = [
+    {"name": "3D", "has_tasks": True,
+     "tasks": "1_matchmove: footage, textures\n2_model: textures\n3_retopo: textures\n4_rigging: textures\n"
+              "5_shaders: textures\n6_animation: textures\n7_fx: textures, cache\n8_lighting: textures, cache, import",
+     "folders": "1_projects, 2_review, 3_publish"},
+    {"name": "DMP", "has_tasks": False, "tasks": "", "folders": "1_projects, 2_review, 3_publish"},
+    {"name": "Comp", "has_tasks": False, "tasks": "", "folders": "0_assets, 1_projects, 2_prerenders, 3_review, 4_publish"},
+]
+
+
+def legacy_departments(cfg, base=None):
+    """Arma la lista de departamentos desde la config de antes de 0.18 (sin perder lo que se había tocado).
+    base: los de fábrica de partida (DEFAULT_DEPTS; _LEGACY_DEPTS para una instalación de antes de 0.70.4)."""
     import copy
-    deps = copy.deepcopy(DEFAULT_DEPTS)
+    deps = copy.deepcopy(DEFAULT_DEPTS if base is None else base)
     tpl = cfg["pipeline_templates"] or {}
     stages = cfg["pipeline_stages"]
     d3, dmp, comp = deps
