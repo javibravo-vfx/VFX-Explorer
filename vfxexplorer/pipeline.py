@@ -15,8 +15,8 @@ STM_CONFIG = os.path.join(STM_DIR, "pipeline_config.ini")
 
 STM_DEFAULTS = {
     "root_drive": "T:",
-    "project_prefix": "VFX-",
-    "seq_exclude": "3D,SOURCE,FOOTAGE,AUDIO,RENDER",
+    "project_prefix": "",
+    "seq_exclude": "",
     "tasks": "1_matchmove,2_model,3_retopo,4_rigging,5_shaders,6_animation,7_fx,8_lighting",
     "sub_projects": "1_projects",
     "sub_review": "2_review",
@@ -94,6 +94,16 @@ def match_any(name, patterns, project=""):
     return False
 
 
+# Carpetas del sistema que nunca son proyectos (importa sin prefijo, con el root en la raíz de un disco)
+_SYSTEM_DIRS = {"system volume information", "recycler", "recycled", "lost+found"}
+
+
+def is_project_dir(name, prefix=""):
+    """Carpeta de proyecto: empieza con el prefijo (sin prefijo, cualquiera) y no es del sistema."""
+    return (name.startswith(prefix) and len(name) > len(prefix) and not name.startswith(("$", "."))
+            and name.lower() not in _SYSTEM_DIRS)
+
+
 def _listdirs(path):
     try:
         with os.scandir(path) as it:
@@ -113,13 +123,13 @@ class Pipeline:
         self.data = dict(STM_DEFAULTS)
         self.source = "VFX Explorer"
         self.data["root_drive"] = self.cfg["pipeline_root"] or "T:"
-        self.data["project_prefix"] = self.cfg["pipeline_prefix"] or "VFX-"
+        self.data["project_prefix"] = self.cfg["pipeline_prefix"] or ""
         self.data["seq_exclude"] = self.cfg["pipeline_seq_exclude"] or ""
 
     # ---------------- config derivada ----------------
     @property
     def prefix(self):
-        return self.data.get("project_prefix", "VFX-")
+        return self.data.get("project_prefix", "") or ""
 
     def base(self):
         root = (self.data.get("root_drive") or "T:").rstrip("\\/")
@@ -325,7 +335,7 @@ class Pipeline:
     # ---------------- listados ----------------
     def projects(self):
         p = self.prefix
-        return [d[len(p):] for d in _listdirs(self.base()) if d.startswith(p)]
+        return [d[len(p):] for d in _listdirs(self.base()) if is_project_dir(d, p)]
 
     def project_dir(self, project):
         return os.path.join(self.base(), f"{self.prefix}{project}") if project else ""
@@ -393,7 +403,13 @@ class Pipeline:
         """...\\VFX-XXX\\seq\\shot\\{depto}\\task\\... -> dict(project, seq, shot, dept, task) o None."""
         parts = [p for p in str(path).replace("/", "\\").split("\\") if p]
         pre = self.prefix
-        idx = next((i for i, p in enumerate(parts) if p.startswith(pre) and len(p) > len(pre)), None)
+        if pre:
+            idx = next((i for i, p in enumerate(parts) if p.startswith(pre) and len(p) > len(pre)), None)
+        else:   # sin prefijo: el proyecto es la carpeta que está justo debajo del root
+            rp = [x.lower() for x in self.base().replace("/", "\\").split("\\") if x]
+            n = len(rp)
+            idx = n if (n and len(parts) > n and [x.lower() for x in parts[:n]] == rp
+                        and is_project_dir(parts[n])) else None
         if idx is None:
             return None
         out = {"project": parts[idx][len(pre):], "seq": "", "shot": "", "dept": "", "task": ""}

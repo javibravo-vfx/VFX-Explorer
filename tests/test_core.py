@@ -210,6 +210,14 @@ def test_pipeline_any_names(tmp):
     p = Pipeline(C(base, pipeline_seq_show="ep*, episode*", pipeline_shot_show="SHOT*"))
     assert p.sequences("DEMO") == ["EP01", "Episode_2"]
     assert p.shots("DEMO", "EP01") == ["shot 01", "shot 02"]
+    # sin prefijo (default): toda carpeta del root es un proyecto, menos las del sistema
+    os.makedirs(os.path.join(root, "$RECYCLE.BIN"), exist_ok=True)
+    p = Pipeline(C(pipeline_root=root))
+    assert p.prefix == "" and "VFX-DEMO" in p.projects() and "$RECYCLE.BIN" not in p.projects(), p.projects()
+    assert "SOURCE" in p.sequences("VFX-DEMO")
+    info = p.parse(os.path.join(proj, "EP01", "shot 01", "Comp"))
+    assert info["project"] == "VFX-DEMO" and info["seq"] == "EP01" and info["shot"] == "shot 01", info
+    assert p.parse(os.path.join(tmp, "elsewhere", "VFX-DEMO", "EP01")) is None      # fuera del root
 
 
 def test_quick_tag_pills():

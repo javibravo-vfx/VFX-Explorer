@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.70.2
+
+- Pipeline: nothing is filtered by default — no project prefix (every folder in the root is a project) and every Sequence / Episode and Shot folder listed — so a studio with another layout always sees all its folders. The old defaults (`VFX-`, `[0-9]*`, `3D, SOURCE, FOOTAGE, AUDIO, RENDER`, `{project}_*`) are now grey examples in the empty fields, and **Load example** (Settings ▸ Pipeline) fills them in one click. Settings already saved keep their values (VFX Explorer saves every setting, so an existing install doesn't change). Same defaults as the Studio Toolbars.
+- With no prefix, the project of a path is the folder right under the root; `$RECYCLE.BIN`, `System Volume Information` and `.` folders are never projects.
+
 ## 0.70.1
 
 - HEIC / HEIF thumbnails are much faster: the app now reads the small preview the file already carries (iPhones and most cameras store a 320 px one) instead of decoding the full 12 MP photo. About 0.01 s per thumbnail instead of ~1 s. Files without that preview are still decoded in full, as before.

@@ -1955,8 +1955,10 @@ class SettingsDialog(QDialog):
         pw = QWidget()
         pl = QFormLayout(pw)
         self.p_root = QLineEdit(cfg["pipeline_root"])
-        self.p_prefix = QLineEdit(cfg["pipeline_prefix"])
+        self.p_prefix = QLineEdit(cfg["pipeline_prefix"] or "")
+        self.p_prefix.setPlaceholderText("none   (e.g. VFX-)")
         self.p_excl = QLineEdit(cfg["pipeline_seq_exclude"])
+        self.p_excl.setPlaceholderText("none   (e.g. 3D, SOURCE, FOOTAGE, AUDIO, RENDER)")
         self.p_sshow = QLineEdit(cfg["pipeline_seq_show"] or "")
         self.p_sshow.setPlaceholderText("all folders   (e.g. [0-9]*, EP*, SQ*)")
         self.p_shshow = QLineEdit(cfg["pipeline_shot_show"] or "")
@@ -1967,7 +1969,18 @@ class SettingsDialog(QDialog):
         pl.addRow("Project prefix:", self.p_prefix)
         pl.addRow("", _hint("Structure: {root}\\{prefix}{PROJECT}\\{SEQUENCE / EPISODE}\\{SHOT}\\{DEPARTMENT}\\…  "
                             "Any folder name works for sequences / episodes and shots; "
-                            "the fields below only narrow what the dropdowns list."))
+                            "the fields below only narrow what the dropdowns list. Empty prefix = every folder "
+                            "in the root is a project."))
+        example = QPushButton("Load example")
+        example.setToolTip("Fills root, prefix and folder filters with an example setup:\n"
+                         "T:  ·  VFX-  ·  sequences [0-9]* (not 3D, SOURCE, FOOTAGE, AUDIO, RENDER)  ·  shots {project}_*\n"
+                         "Applied when you press OK.")
+        def load_example():
+            self.p_root.setText("T:"); self.p_prefix.setText("VFX-")
+            self.p_sshow.setText("[0-9]*"); self.p_excl.setText("3D,SOURCE,FOOTAGE,AUDIO,RENDER")
+            self.p_shshow.setText("{project}_*"); self.p_shhide.setText("")
+        example.clicked.connect(load_example)
+        pl.addRow("", example)
         pl.addRow(_sec_label("SEQUENCE / EPISODE"))
         pl.addRow("Only folders like:", self.p_sshow)
         pl.addRow("Not sequences:", self.p_excl)

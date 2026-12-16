@@ -1009,11 +1009,11 @@ class Config:
         "sidecar_previews": True,
         "pipeline_use_stm": False,      # obsoleto (0.11): se importa una vez
         "pipeline_root": "T:",
-        "pipeline_prefix": "VFX-",
-        "pipeline_seq_exclude": "3D,SOURCE,FOOTAGE,AUDIO,RENDER,_*",
+        "pipeline_prefix": "",          # vacío = toda carpeta del root es un proyecto (ej. «VFX-»)
+        "pipeline_seq_exclude": "",     # ej. «3D,SOURCE,FOOTAGE,AUDIO,RENDER»
         "pipeline_seq_show": "",        # Sequence / Episode: patrones (vacío = todas las carpetas del proyecto)
         "pipeline_shot_show": "",       # Shot: patrones (vacío = todas las carpetas de la sequence)
-        "pipeline_shot_hide": "_*",     # Shot: carpetas que no son shots
+        "pipeline_shot_hide": "",       # Shot: carpetas que no son shots (vacío = ninguna; ej. «_*»)
         "pipeline_state": {},
         "thumb_size": 200,
         "dual": False,
