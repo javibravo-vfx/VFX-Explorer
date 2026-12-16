@@ -3606,7 +3606,7 @@ class MainWindow(QMainWindow):
                     "\n\n⚠ It's on a network drive: Windows deletes it PERMANENTLY "
                     "(unless the NAS recycle bin is enabled for that shared folder).")
             ans = self._ask("Delete", text, [("Delete", QMessageBox.DestructiveRole),
-                                             ("Cancel", QMessageBox.RejectRole)], default="Cancel")
+                                             ("Cancel", QMessageBox.RejectRole)], default="Delete")   # Enter borra; Esc cancela
             if ans in (None, "Cancel"):
                 return
         w = fileops.TrashWorker(paths, permanent=permanent)

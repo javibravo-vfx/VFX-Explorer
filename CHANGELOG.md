@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.70.6
+
+- Delete on a network drive: the confirmation now has **Delete** preselected, so Enter deletes right away (Esc still cancels). Shift+Del (delete permanently) keeps Cancel preselected.
+
 ## 0.70.5
 
 - Folders and files are now hidden exactly like in Windows' File Explorer (with «Hidden items» off): only what is marked **Hidden**. A folder that is only marked «System» (common in copies from backups, other drives or a NAS) and names starting with a dot (`.nuke`, `.git`) or `$` are shown now — before they were missing from the list and the folder tree.
