@@ -1115,7 +1115,7 @@ class Config:
         # 0.6
         "folder_color": "yellow",       # yellow (Windows) | blue
         "splitter_left2": "",
-        "cfg_version": 15,
+        "cfg_version": 16,
         "pipeline_task_depts": None,    # None = "3D": departamentos que tienen tasks
         "pipeline_stages": None,        # None = "1_projects, 2_review, 3_publish"
         "pipeline_templates": {},       # (0.17, reemplazado por pipeline_departments)
@@ -1233,6 +1233,11 @@ class Config:
                 if all(self.data.get(k) is None for k in ("pipeline_plates", "pipeline_input", "pipeline_input_subs")):
                     self.data["pipeline_input_subs"] = "plates, refs"
                 self.data["cfg_version"] = 15
+            if int(saved.get("cfg_version", 0)) < 16:           # 0.70.7: carpeta lightrig en lighting
+                if self.data.get("pipeline_departments"):
+                    from .pipeline import add_lightrig_folder
+                    add_lightrig_folder(self.data["pipeline_departments"])
+                self.data["cfg_version"] = 16
         except Exception:
             pass
 

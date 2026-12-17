@@ -31,8 +31,8 @@ STM_DEFAULTS = {
 # El ＋ de la barra crea tasks y departamentos con esta plantilla.
 DEFAULT_DEPTS = [
     {"name": "3D", "has_tasks": True,
-     "tasks": "1_matchmove: textures, import, footage\n2_model: textures\n3_retopo: textures\n4_rigging: textures\n"
-              "5_shaders: textures\n6_animation: cache\n7_fx: textures, cache\n8_lighting: textures, hdri, import, refs, cache",
+     "tasks": "1_matchmove: footage, scan, undistort, import\n2_model: textures, import, refs\n3_retopo:\n4_rigging: import\n"
+              "5_shaders: textures, refs\n6_animation: cache, import\n7_fx: textures, cache\n8_lighting: textures, hdri, lightrig, import, refs, cache",
      "folders": "1_projects, 2_review, 3_publish"},
     {"name": "DMP", "has_tasks": False, "tasks": "", "folders": "1_projects, 2_review, 3_publish"},
     {"name": "Comp", "has_tasks": False, "tasks": "", "folders": "0_assets, 1_projects, 2_prerenders, 3_review, 4_publish"},
@@ -50,8 +50,8 @@ EXAMPLE_PIPELINE = {
     "pipeline_shot_hide": "_*",
     "pipeline_departments": [
         {"name": "3D", "has_tasks": True,
-         "tasks": "1_matchmove: textures, import, footage\n2_model: textures\n3_retopo: textures\n4_rigging: textures\n"
-                  "5_shaders: textures\n6_animation: cache\n7_fx: textures, cache\n8_lighting: textures, hdri, import, refs, cache",
+         "tasks": "1_matchmove: footage, scan, undistort, import\n2_model: textures, import, refs\n3_retopo:\n4_rigging: import\n"
+                  "5_shaders: textures, refs\n6_animation: cache, import\n7_fx: textures, cache\n8_lighting: textures, hdri, lightrig, import, refs, cache",
          "folders": "1_projects, 2_review, 3_publish"},
         {"name": "DMP", "has_tasks": False, "tasks": "", "folders": "1_projects, 2_review, 3_publish"},
         {"name": "Comp", "has_tasks": False, "tasks": "", "folders": "0_assets, 1_projects, 2_prerenders, 3_review, 4_publish"},
@@ -104,6 +104,28 @@ def legacy_departments(cfg, base=None):
             deps.append({"name": n, "has_tasks": False, "tasks": "", "folders": stage_f})
             names.add(n.lower())
     return deps
+
+
+def add_lightrig_folder(departments):
+    """0.70.7: las tasks de lighting suman la carpeta lightrig (Light Rig guarda ahí el setup de cada toma).
+    Se agrega a toda task con «light» en el nombre que todavía no la tenga, después de hdri si está."""
+    changed = False
+    for d in departments or []:
+        if not d.get("has_tasks"):
+            continue
+        lines, here = [], False
+        for line in str(d.get("tasks") or "").splitlines():
+            name, sep, subs = line.partition(":")
+            items = split_list(subs)
+            if "light" in name.lower() and "lightrig" not in [x.lower() for x in items]:
+                i = [x.lower() for x in items].index("hdri") + 1 if "hdri" in [x.lower() for x in items] else len(items)
+                items.insert(i, "lightrig")
+                line = name.rstrip() + ": " + ", ".join(items)
+                here = changed = True
+            lines.append(line)
+        if here:
+            d["tasks"] = "\n".join(lines)
+    return changed
 
 
 def split_list(v):

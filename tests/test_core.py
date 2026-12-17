@@ -231,7 +231,7 @@ def test_config_v15_keeps_old_pipeline(tmp):
     c = Config(old); p = Pipeline(c)
     assert "8_lighting: textures, cache, import" in p.departments()[0]["tasks"] and p.plates_rel() == "_input/plates"
     c = Config(os.path.join(tmp, "new.json")); p = Pipeline(c)
-    assert "8_lighting: textures, hdri, import, refs, cache" in p.departments()[0]["tasks"] and p.plates_rel() == "_input"
+    assert "8_lighting: textures, hdri, lightrig, import, refs, cache" in p.departments()[0]["tasks"] and p.plates_rel() == "_input"
 
 
 def test_hidden_like_windows_explorer(tmp):
@@ -522,6 +522,15 @@ def test_heif(tmp):
     from vfxexplorer.core import parse_query
     q = parse_query("")
     assert entry_matches(e, q, "heif") and not entry_matches(f, q, "heif")
+
+
+def test_lightrig_folder():
+    from vfxexplorer.pipeline import add_lightrig_folder
+    d = [{"name": "3D", "has_tasks": True, "tasks": "7_fx: cache\n8_lighting: textures, hdri, import, refs, cache"},
+         {"name": "Comp", "has_tasks": False, "tasks": ""}]
+    assert add_lightrig_folder(d)
+    assert d[0]["tasks"] == "7_fx: cache\n8_lighting: textures, hdri, lightrig, import, refs, cache", d[0]["tasks"]
+    assert not add_lightrig_folder(d)
 
 
 if __name__ == "__main__":

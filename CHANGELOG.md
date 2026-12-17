@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.70.7
+
+- **Lighting tasks get a `lightrig` folder**: the default 3D template (and Settings › Pipeline ▸ Load example) now creates `8_lighting/1_projects/textures, hdri, lightrig, import, refs, cache`. Light Rig in the 3ds Max Studio Toolbar keeps each shot's lighting setup there, so it stays with the shot.
+- **New task folders** in the default 3D template and the example (tasks themselves unchanged): `1_matchmove` footage, scan, undistort, import · `2_model` textures, import, refs · `3_retopo` none · `4_rigging` import · `5_shaders` textures, refs · `6_animation` cache, import · `7_fx` textures, cache · `8_lighting` textures, hdri, lightrig, import, refs, cache.
+- A pipeline you already set up keeps its folders and only gets `lightrig` added once to every task with *light* in its name (after `hdri`). Nothing else changes, and you can remove it in Settings › Pipeline.
+
 ## 0.70.6
 
 - Delete confirmations (Del on a network drive and Shift+Del, delete permanently) now have **Delete** preselected, so Enter deletes right away. Esc still cancels.
