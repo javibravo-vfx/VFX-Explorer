@@ -491,6 +491,14 @@ def test_archive_commands():
         assert "-ibck" not in args and args[-2:] == ["shot 1.exr", "shot 2.exr"]
 
 
+def test_version_label(*_):
+    from vfxexplorer.core import version_label as v
+    for name, want in (("ERSO_FX_v001_vs_v002.mp4", "v001 vs v002"), ("a_v012.fbx", "v012"), ("sh10v02.nk", "v02"),
+                       ("plate_v001_comp_V03.####.exr", "v03"), ("v2.png", "v2"), ("mov123.mov", ""),
+                       ("clip_v1080p.mp4", ""), ("dev01.txt", ""), ("plate_vs_3D.jpg", "")):
+        assert v(name) == want, name
+
+
 def test_heif(tmp):
     """HEIC / HEIF: thumbnail derecho (orientación de la foto), transparencia, info y filtro."""
     from PySide6.QtWidgets import QApplication

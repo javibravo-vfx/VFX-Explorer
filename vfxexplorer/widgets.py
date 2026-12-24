@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QStyledItemDelegate, QStyle, QWidget, QHBoxLayout
                                QTabWidget, QCompleter, QSizePolicy, QPlainTextEdit, QTreeWidget, QTreeWidgetItem, QAbstractItemView)
 
 from .startup_trace import add_page
-from .core import IS_WIN, human_size, fwd, find_tool
+from .core import IS_WIN, human_size, fwd, find_tool, version_label
 from .imaging import COLORSPACES
 from .models import ROLE_ENTRY
 from .fileops import split_head, valid_name
@@ -963,6 +963,10 @@ class GridDelegate(QStyledItemDelegate):
                 p.drawRoundedRect(QRectF(rr), 3, 3)
                 p.setPen(QColor("#111"))
                 p.drawText(rr, Qt.AlignCenter, rl)
+            # versión, abajo a la derecha; al recorrer el video, el % / frame se corre a su izquierda
+            ver = version_label(e.name) if e.kind != "dir" else ""
+            room = fm.horizontalAdvance(scrub_label) + 14 if scrub_label else 0
+            vw = self.paint_version(p, opt, th, ver, room) if ver else 0
             if scrub_label is not None:
                 frac = min(1.0, max(0.0, scrub[1]))
                 p.setPen(Qt.NoPen)
@@ -972,7 +976,7 @@ class GridDelegate(QStyledItemDelegate):
                 p.drawRect(QRectF(th.x(), th.bottom() - 3, th.width() * frac, 3))
                 if scrub_label:
                     lw = fm.horizontalAdvance(scrub_label) + 10
-                    lr = QRect(th.right() - lw - 4, th.bottom() - fm.height() - 9, lw, fm.height() + 2)
+                    lr = QRect(th.right() - lw - 4 - vw, th.bottom() - fm.height() - 9, lw, fm.height() + 2)
                     p.setBrush(QColor(0, 0, 0, 170))
                     p.drawRoundedRect(QRectF(lr), 3, 3)
                     p.setPen(QColor("#ffffff"))
@@ -1055,6 +1059,26 @@ class GridDelegate(QStyledItemDelegate):
                 p.drawText(tg, Qt.AlignHCenter | Qt.AlignVCenter,
                            fm2.elidedText("  ".join("#" + t for t in tags), Qt.ElideRight, tg.width()))
         p.restore()
+
+    def paint_version(self, p, opt, th, ver, room=0):
+        """Pinta la pastilla y devuelve el ancho que ocupa (0 si no entra junto con room)."""
+        f = QFont(opt.font)
+        f.setPointSizeF(8.5)
+        f.setBold(True)
+        fm = QFontMetrics(f)
+        w = fm.horizontalAdvance(ver) + 12
+        if w + room > th.width() - 8:
+            return 0
+        vr = QRect(th.right() - w - 3, th.bottom() - fm.height() - 7, w, fm.height() + 2)
+        p.save()
+        p.setFont(f)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(ACCENT))
+        p.drawRoundedRect(QRectF(vr), 3, 3)
+        p.setPen(QColor("#111"))
+        p.drawText(vr, Qt.AlignCenter, ver)
+        p.restore()
+        return w + 3
 
     # --- renombrar en el lugar (F2)
     def name_rect(self, rect):

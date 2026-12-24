@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.71.0
+## 0.71.1
 
 - **Folders with thousands of files no longer freeze the window.** Sorting is done once, over the whole list, and the selection is read by ranges. With 10,000 files (test machine): open 6.3 s → 0.3 s, sort by size 1.8 s → 0.1 s, select all 9.6 s → 0.15 s.
 - **Safe copy and move.** Every file is written under a temporary name and takes its real name only when it is complete. Cancelling, or losing the network, while replacing a file no longer deletes or damages the one that was already there.
@@ -10,6 +10,10 @@
 - **Create for review** (right click): **MP4 video** from a sequence — frame rate, range, size, quality, name and frame number — with the same colors as the previews; missing frames hold the previous one and say so in red. **Contact sheet** (JPG / PNG) from a sequence, a video or several items.
 - A rename that fails halfway puts every file back to its original name.
 - Closing the app during a copy asks first.
+
+## 0.70.8
+
+- **Version badge**: in the grid, files and sequences with a version in their name (`v1`, `v01`, `v001`…) show it at the bottom right of the thumbnail. Comparisons show both (`v001 vs v002`); with several versions in the name, the last one. While scrubbing, the percentage or frame number moves to its left.
 
 ## 0.70.7
 

@@ -259,6 +259,20 @@ def same_path(a, b):
     return bool(a) and bool(b) and norm_key(a) == norm_key(b)
 
 
+_VERSION_RE = re.compile(r"(?<![A-Za-z])v\d{1,4}(?![A-Za-z0-9])", re.I)
+
+
+def version_label(name):
+    """La versión escrita en el nombre («v012»), "" si no tiene. Con varias vale la última (plate_v001_comp_v012),
+    salvo una comparación: «v001_vs_v002» → «v001 vs v002»."""
+    found = list(_VERSION_RE.finditer(name))
+    if not found:
+        return ""
+    if len(found) > 1 and re.fullmatch(r"[ _.-]*vs[ _.-]*", name[found[-2].end():found[-1].start()], re.I):
+        return f"{found[-2].group().lower()} vs {found[-1].group().lower()}"
+    return found[-1].group().lower()
+
+
 def human_size(n):
     if n is None:
         return ""
