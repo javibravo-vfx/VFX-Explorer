@@ -131,6 +131,19 @@ def selftest():
             info = dict(imaging.video_info(mp4, ffprobe))
             log.append(f"video thumb: {vimg.width()}x{vimg.height()} · info: {info.get('Resolution', info)}")
             ok = ok and not vimg.isNull()
+            # MP4 para revisión: con el H.264 que tenga esta PC (el FFmpeg incluido no trae x264)
+            from PySide6.QtCore import Qt as _Qt
+            from vfxexplorer import review_export as rx
+            fr = os.path.join(vdir, "frame.png")
+            vimg.save(fr)
+            job = rx.Mp4Job(os.path.join(vdir, "review.mp4"), [(i, fr if i != 1003 else None) for i in range(1001, 1013)],
+                            {"cs": "acescg", "chroma": True}, ffmpeg, size=1920, label="review")
+            res = []
+            job.done.connect(lambda *a: res.append(a), _Qt.DirectConnection)
+            job.run()
+            made = dict(imaging.video_info(job.out, ffprobe)) if res and res[0][0] else {}
+            log.append(f"review mp4: {job.encoder or 'no encoder'} · {made.get('Resolution', res)} · {job.note}")
+            ok = ok and bool(made.get("Resolution"))
         # PDF (pypdfium2 incluido en el exe)
         if "pypdfium2" in sys.modules:
             ok = False

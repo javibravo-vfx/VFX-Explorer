@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QLineEdit, QPlainTextEdit, QTreeWidgetItem, QAppl
                                QTabBar, QStackedWidget, QTabWidget)
 
 from . import APP_NAME, VERSION
+from .undo import UndoMixin, UndoStack
 from .startup_trace import add_page
 from .core import (safe_isdir, reachable, net_root, net_offline_roots, AUDIO_EXTS, Config, IS_WIN, data_dir, norm_key, fwd, human_size, fmt_time, compress_ranges, find_tool,
                    same_path, Entry, FILTERS, THISPC)
@@ -245,7 +246,7 @@ class SubfolderSwitch(QWidget):
         p.end()
 
 
-class MainWindow(QMainWindow):
+class MainWindow(UndoMixin, QMainWindow):
     def __init__(self, start_path=None):
         super().__init__()
         init_formats()
@@ -281,6 +282,7 @@ class MainWindow(QMainWindow):
         self._info_base = ""
         self.clip_entries = []
         self.op_worker = None
+        self.undo_stack = UndoStack()
         self.save_timer = QTimer(self, singleShot=True, interval=800, timeout=self._save_now)
 
         self.setWindowTitle(f"{APP_NAME} {VERSION}")
@@ -1130,6 +1132,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("F7"), self, lambda: self.active.go_previous())   # ir y volver entre las 2 últimas
         QShortcut(QKeySequence("F10"), self, lambda: self.toggle_dual(orient="v"))
         QShortcut(QKeySequence("F6"), self, self.switch_pane)
+        QShortcut(QKeySequence("Ctrl+Z"), self, self.op_undo)      # un campo de texto con foco usa el suyo
         QShortcut(QKeySequence("Ctrl+Shift+E"), self, lambda: self.set_mode("explorer"))
         QShortcut(QKeySequence("Ctrl+Shift+L"), self, lambda: self.set_mode("library"))
         QShortcut(QKeySequence("Alt+Shift+P"), self, self.toggle_details)
@@ -2101,6 +2104,15 @@ class MainWindow(QMainWindow):
             QProcess.startDetached(sys.executable, sys.argv)
 
     def closeEvent(self, ev):
+        w = self.op_worker
+        if w is not None and hasattr(w, "cancelled") and w.isRunning():
+            if self._ask("Copy in progress", "Files are still being copied or moved.\n\nStop and close?",
+                         [("Stop and close", QMessageBox.DestructiveRole), ("Keep going", QMessageBox.RejectRole)],
+                         default="Keep going") != "Stop and close":
+                ev.ignore()
+                return
+            w.cancelled = True
+            w.wait(15000)                          # saca el temporal a medio escribir
         from .media_process import shutdown
         shutdown()
         if getattr(self, "_resetting", False):
@@ -2579,6 +2591,8 @@ class MainWindow(QMainWindow):
                 self.lib.path_moved(e.key(), nd.key(), nd.ref())
             except Exception:
                 pass
+        self.push_undo("rename", "change extension", pairs=[x for x in pairs if x[0] != x[1]], name=ents[0].name,
+                       lib=[(nd.key(), e.key(), e.ref()) for e, nd in moved])
         self.colors.invalidate()
         self.save_soon()
         for p in self.all_panes:
@@ -2617,6 +2631,12 @@ class MainWindow(QMainWindow):
                 p.refresh()
         self.status.setText(f"Pipeline root: {new}")
 
+    def _renamed(self, e, nd, pairs):
+        pairs = [x for x in pairs if x[0] != x[1]]
+        if pairs:
+            self.push_undo("rename", f"rename «{e.name}»", pairs=pairs, name=e.name, folder=e.kind == "dir",
+                           lib=[(nd.key(), e.key(), e.ref())])
+
     def rename_inline(self, e, text):
         """Renombrado en el lugar (F2). Para secuencias renombra todos los frames."""
         if e.kind == "drive":
@@ -2646,6 +2666,7 @@ class MainWindow(QMainWindow):
             nd = Entry(kind=e.kind, dirpath=e.dirpath, name=os.path.basename(pairs[0][1]), path=pairs[0][1], ext=e.ext)
             new_name = nd.name
         self.lib.path_moved(e.key(), nd.key(), nd.ref())
+        self._renamed(e, nd, pairs)
         self.colors.invalidate()
         self.save_soon()
         for p in self.all_panes:
@@ -3436,7 +3457,7 @@ class MainWindow(QMainWindow):
         self.status.setText(f"{'Cut' if cut else 'Copied'}: {n} item(s) — Ctrl+V to paste"
                             f" (also in Windows Explorer)")
 
-    def op_paste(self, pane, target=None):
+    def op_paste(self, pane, target=None, verify=None):
         target = target or pane.current_dir()
         if not target:
             return
@@ -3446,7 +3467,7 @@ class MainWindow(QMainWindow):
             return
         ents = self.clip_entries if self.clip_entries and \
             {norm_key(p) for e in self.clip_entries for p in e.all_paths()} == {norm_key(p) for p in paths} else None
-        started = self.start_transfer("move" if cut else "copy", paths, target, ents)
+        started = self.start_transfer("move" if cut else "copy", paths, target, ents, verify=verify)
         if cut and started:
             QApplication.clipboard().clear()
             self.clip_entries = []
@@ -3493,7 +3514,7 @@ class MainWindow(QMainWindow):
         if ents:
             self.start_transfer(op, [p for e in ents for p in e.all_paths()], o.current_dir(), ents)
 
-    def start_transfer(self, op, paths, dest, entries=None):
+    def start_transfer(self, op, paths, dest, entries=None, verify=None):
         if self.op_worker is not None:
             QMessageBox.information(self, APP_NAME, "Another operation is already running.")
             return
@@ -3518,31 +3539,12 @@ class MainWindow(QMainWindow):
             if ans in (None, "Cancel"):
                 return
             overwrite = ans == "Replace"
-        verb = "Copying" if op == "copy" else "Moving"
-        dlg = QProgressDialog(f"Preparing to {op}…", "Cancel", 0, 0, self)
-        dlg.setWindowTitle(f"{verb} a {os.path.basename(dest.rstrip(chr(92) + '/')) or dest}")
-        dlg.setMinimumDuration(250)
-        dlg.setAutoClose(False)
-        dlg.setAutoReset(False)
-        w = fileops.FileOpWorker(op, paths, dest, overwrite, rename_map)
-        self.op_worker = w
-
-        QTimer.singleShot(250, lambda: dlg.show() if self.op_worker is w and not w.cancelled else None)
-
-        def prog(done, total, name):
-            if w.cancelled:
-                return
-            if not dlg.maximum():
-                dlg.setRange(0, 1000)
-            dlg.setValue(int(1000 * min(1.0, done / max(1, total))))
-            amount = (f"{done} of {total} items" if w.by_item else
-                      f"{human_size(done)} of {human_size(total)}")
-            dlg.setLabelText(f"{verb}  {name}\n{amount}")
+        w = fileops.FileOpWorker(op, paths, dest, overwrite, rename_map,
+                                 verify=bool(self.cfg["copy_verify"] if verify is None else verify),
+                                 threads=self.cfg["copy_threads"])
 
         def fin(ok, errors, cancelled):
-            dlg.close()
-            dlg.deleteLater()
-            self.op_worker = None
+            undo_lib = []
             if op == "move" and entries:
                 from dataclasses import replace
                 moved = {norm_key(path) for path in w.moved}
@@ -3552,7 +3554,15 @@ class MainWindow(QMainWindow):
                     # Grouped views attach transient attributes such as _g.
                     nd = replace(e, dirpath=dest, path=os.path.join(dest, os.path.basename(e.path)), _missing=None)
                     self.lib.path_moved(e.key(), nd.key(), nd.ref())
+                    undo_lib.append((nd.key(), e.key(), e.ref()))
                 self.save_soon()
+            what = f"«{entries[0].name}»" if entries and len(entries) == 1 else f"{len(entries or paths)} items"
+            if op == "copy" and (w.created or w.made_dirs or w.replaced):
+                self.push_undo("copy", f"copy of {what}", created=w.created, dirs=w.made_dirs, dest=dest,
+                               replaced=w.replaced)
+            elif op == "move" and w.moves:
+                self.push_undo("move", f"move of {what}", moves=w.moves, dirs=w.made_dirs, gone_dirs=w.gone_dirs,
+                               dest=dest, lib=undo_lib)
             removed = {}
             for path in w.moved:
                 removed.setdefault(os.path.dirname(path), []).append(os.path.basename(path))
@@ -3572,17 +3582,54 @@ class MainWindow(QMainWindow):
             self.refresh_dirs(dirs)
             msg = (f"Duplicated {ok} file(s)" if rename_map else
                    f"{'Copied' if op == 'copy' else 'Moved'} {ok} file(s)")
+            if w.verified:
+                msg += f" · {w.verified} verified"
             if cancelled:
                 msg += " — cancelled"
             self.status.setText(msg)
             if errors:
                 QMessageBox.warning(self, APP_NAME, f"{len(errors)} error(s):\n\n" + "\n".join(errors[:15]))
 
+        self._run_transfer(w, "Copying" if op == "copy" else "Moving", dest, fin)
+        return True
+
+    def _run_transfer(self, w, verb, dest, fin):
+        """Corre una copia / movimiento con su ventana de progreso (aparece si tarda más de 250 ms)."""
+        dlg = QProgressDialog("Preparing…", "Cancel", 0, 0, self)
+        dlg.setWindowTitle(f"{verb} to {os.path.basename(dest.rstrip(chr(92) + '/')) or dest}")
+        dlg.setMinimumDuration(250)
+        dlg.setAutoClose(False)
+        dlg.setAutoReset(False)
+        self.op_worker = self._op_last = w         # _op_last: el hilo sigue saliendo un instante después de «done»
+        t0 = time.monotonic()
+
+        QTimer.singleShot(250, lambda: dlg.show() if self.op_worker is w and not w.cancelled else None)
+
+        def prog(done, total, name):
+            if w.cancelled or self.op_worker is not w:
+                return
+            if not dlg.maximum():
+                dlg.setRange(0, 1000)
+            dlg.setValue(int(1000 * min(1.0, done / max(1, total))))
+            if w.by_item:
+                amount = f"{done} of {total} items"
+            else:
+                amount = f"{human_size(done)} of {human_size(total)}"
+                secs = time.monotonic() - t0
+                if secs > 1 and done:
+                    amount += f"  ·  {human_size(done / secs)}/s"
+            dlg.setLabelText(f"{verb}  {name}\n{amount}" + ("  ·  verifying each copy" if w.verify else ""))
+
+        def end(ok, errors, cancelled):
+            dlg.close()
+            dlg.deleteLater()
+            self.op_worker = None
+            fin(ok, errors, cancelled)
+
         w.progress.connect(prog)
-        w.done.connect(fin)
+        w.done.connect(end)
         dlg.canceled.connect(lambda: setattr(w, "cancelled", True))
         w.start()
-        return True
 
     def op_trash(self, pane, permanent=False):
         """Del: a la papelera directo, sin preguntar. Shift+Del: borrar para siempre, preguntando.
@@ -3610,11 +3657,13 @@ class MainWindow(QMainWindow):
             if ans in (None, "Cancel"):
                 return
         w = fileops.TrashWorker(paths, permanent=permanent)
-        self.op_worker = w
+        self.op_worker = self._op_last = w
         self.status.setText("Deleting…")
 
         def fin(errors):
             self.op_worker = None
+            if not errors:
+                self.push_undo("delete", f"«{desc}»" if len(ents) == 1 else desc, permanent=bool(permanent or net))
             self.refresh_dirs({e.dirpath for e in ents})
             done = "deleted" if (permanent or net) else "sent to the Recycle Bin"
             self.status.setText(f"{desc}: {done}" if not errors else "Delete error")
@@ -3652,6 +3701,7 @@ class MainWindow(QMainWindow):
         else:
             nd = Entry(kind=e.kind, dirpath=e.dirpath, name=new_name, path=pairs[0][1], ext=e.ext)
             self.lib.path_moved(e.key(), nd.key(), nd.ref())
+        self._renamed(e, nd, pairs)
         self.save_soon()
         pane.pending_select = new_name
         pane.refresh()
@@ -3670,6 +3720,7 @@ class MainWindow(QMainWindow):
         except Exception as ex:
             QMessageBox.warning(self, APP_NAME, str(ex))
             return
+        self.push_undo("newfolder", "new folder", path=os.path.join(d, name))
         pane.pending_select = name
         pane.pending_edit = True
         pane.refresh()
@@ -4905,11 +4956,14 @@ class MainWindow(QMainWindow):
         self._fill_group_menu(m.addMenu(ic.glyph("group", 16, ACCENT), "Group by"))
         m.addSeparator()
         m.addAction(ic.glyph("reload", 16), "Refresh\tF5", pane.refresh)
+        self.add_undo_action(m, ic.glyph("undo", 16))
         clip_paths, _ = fileops.read_clip_mime(QApplication.clipboard().mimeData())
         if cur:
             a = m.addAction(ic.glyph("paste", 16), f"Paste ({len(clip_paths)} file(s))\tCtrl+V" if clip_paths
                             else "Paste\tCtrl+V", lambda: self.op_paste(pane))
             a.setEnabled(bool(clip_paths))
+            if clip_paths and not self.cfg["copy_verify"]:
+                m.addAction("Paste and verify", lambda: self.op_paste(pane, verify=True))
             nm = m.addMenu(ic.new_icon(16), "New")
             nm.addAction(ic.glyph("newfolder", 16), "Folder\tCtrl+Shift+N", lambda: self.op_new_folder(pane))
             nm.addAction(ic.glyph("plus", 16), "Tab\tCtrl+T", pane.new_tab)
@@ -5111,6 +5165,8 @@ class MainWindow(QMainWindow):
                 m.addAction("Rename\tF2", lambda: self.start_inline_rename(pane, view))
                 if e.kind == "seq":
                     m.addAction("Renumber sequence…", lambda: self.op_rename(pane))
+            from . import review_export
+            review_export.fill_menu(self, m, pane, ents)
             exts = [x for x in ents if x.kind in ("file", "seq")]
             if exts:
                 m.addAction("Change extension…", lambda: self.change_extension(pane, exts))
@@ -5162,12 +5218,15 @@ class MainWindow(QMainWindow):
         if cur:
             if clip_paths:
                 m.addAction(f"Paste ({len(clip_paths)} file(s))\tCtrl+V", lambda: self.op_paste(pane))
+                if not self.cfg["copy_verify"]:
+                    m.addAction("Paste and verify", lambda: self.op_paste(pane, verify=True))
             m.addAction("New folder\tCtrl+Shift+N", lambda: self.op_new_folder(pane))
             m.addAction("Pin this folder to Quick access", lambda: self.add_favorites([cur]))
         if cur and self.mode() == "explorer":
             m.addAction("View in VFX Library" if self.libpane.allowed(cur) else "Add this folder to the VFX Library",
                         lambda: self.open_library(cur))
         m.addAction("Refresh\tF5", pane.refresh)
+        self.add_undo_action(m)
         m.exec(view.viewport().mapToGlobal(pos))
 
     # ------------------------------------------------------------------ configuración

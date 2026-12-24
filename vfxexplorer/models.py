@@ -36,6 +36,11 @@ def entry_tooltip(e, lib=None):
     return t
 
 
+# ya armadas: Qt las pide una vez por ítem (y combinarlas en Python cada vez se nota con miles de archivos)
+_FLAGS_ITEM = Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsDragEnabled
+_FLAGS_NAME = _FLAGS_ITEM | Qt.ItemIsEditable
+
+
 class EntryModel(QAbstractTableModel):
     def __init__(self, app):
         super().__init__()
@@ -45,6 +50,7 @@ class EntryModel(QAbstractTableModel):
         self.virtual = False
         self.key_rows = {}
         self.group_mode = "none"
+        self.sort_spec = None               # (columna, ascendente): lo pone EntryProxy.sort
 
     def set_entries(self, entries, root, virtual=False):
         self.beginResetModel()
@@ -53,8 +59,52 @@ class EntryModel(QAbstractTableModel):
         self.virtual = virtual
         if self.group_mode != "none":
             self._build_groups()
+        self._order()
         self._reindex()
         self.endResetModel()
+
+    # ---------------- orden
+    # Lo hace Python de una sola vez sobre la lista. Antes lo hacía Qt llamando a lessThan() por cada
+    # comparación: ~200.000 llamadas con 10.000 archivos y la ventana trabada varios segundos.
+    def _sorted_rows(self):
+        col, asc = self.sort_spec
+        E = self.entries
+        heads = [i for i, e in enumerate(E) if e.kind == "header"]        # los títulos no tienen valor que comparar
+        rows = [i for i, e in enumerate(E) if e.kind != "header"]
+        names = [natural_key(e.name) for e in E]
+        rows.sort(key=names.__getitem__, reverse=not asc)
+        if col != C_NAME or any(E[i].kind == "drive" for i in rows):
+            vals = {i: self.data(self.index(i, col), ROLE_SORT) for i in rows}
+            try:
+                rows.sort(key=vals.__getitem__, reverse=not asc)
+            except TypeError:                         # valores que no se comparan entre sí
+                rows.sort(key=lambda i: str(vals[i]), reverse=not asc)
+        rows.sort(key=lambda i: E[i].kind != "dir")   # carpetas primero, en los dos sentidos
+        if self.group_mode != "none":                 # los grupos siempre en el mismo orden, con su título arriba
+            rows = sorted(heads + rows, key=lambda i: getattr(E[i], "_g", ()))
+        return rows
+
+    def _order(self):
+        if self.sort_spec and len(self.entries) > 1:
+            self.entries = [self.entries[i] for i in self._sorted_rows()]
+
+    def sort_entries(self, col, asc):
+        self.sort_spec = (col, asc)
+        if len(self.entries) < 2:
+            return
+        rows = self._sorted_rows()
+        if all(i == r for i, r in enumerate(rows)):
+            return
+        self.layoutAboutToBeChanged.emit()            # la selección y el ítem actual siguen al archivo
+        old = self.persistentIndexList()
+        self.entries = [self.entries[i] for i in rows]
+        self._reindex()
+        if old:
+            new_row = [0] * len(rows)
+            for n, o in enumerate(rows):
+                new_row[o] = n
+            self.changePersistentIndexList(old, [self.index(new_row[ix.row()], ix.column()) for ix in old])
+        self.layoutChanged.emit()
 
     def items(self):
         return [e for e in self.entries if e.kind != "header"]
@@ -69,6 +119,7 @@ class EntryModel(QAbstractTableModel):
         self.entries = self.items()
         if mode != "none":
             self._build_groups()
+        self._order()
         self._reindex()
         self.endResetModel()
 
@@ -184,10 +235,7 @@ class EntryModel(QAbstractTableModel):
             return Qt.ItemIsDropEnabled
         if self.entries[index.row()].kind == "header":
             return Qt.NoItemFlags            # los títulos de grupo no son ítems: las flechas los saltan
-        f = Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsDragEnabled
-        if index.column() == C_NAME:
-            f |= Qt.ItemIsEditable
-        return f
+        return _FLAGS_NAME if index.column() == C_NAME else _FLAGS_ITEM
 
     def setData(self, index, value, role=Qt.EditRole):
         if role != Qt.EditRole or not index.isValid() or index.column() != C_NAME:
@@ -373,7 +421,6 @@ class EntryProxy(QSortFilterProxyModel):
         self.app = app
         self.query = Query()
         self.cat = "all"
-        self.setSortRole(ROLE_SORT)
         self.setDynamicSortFilter(False)
 
     def set_filter(self, query, cat):
@@ -461,25 +508,10 @@ class EntryProxy(QSortFilterProxyModel):
             return False                  # con un filtro de tipo se ven solo esos archivos, sin carpetas
         return entry_matches(e, self.query, self.cat, meta=self.app.lib.meta)
 
-    def lessThan(self, left, right):
-        m = self.sourceModel()
-        a, b = m.entries[left.row()], m.entries[right.row()]
-        asc = self.sortOrder() == Qt.AscendingOrder
-        if m.group_mode != "none":
-            ga, gb = getattr(a, "_g", ()), getattr(b, "_g", ())
-            if ga != gb:
-                return (ga < gb) == asc          # los grupos siempre en el mismo orden
-            if (a.kind == "header") != (b.kind == "header"):
-                return (a.kind == "header") == asc
-        if (a.kind == "dir") != (b.kind == "dir"):
-            return (a.kind == "dir") == (self.sortOrder() == Qt.AscendingOrder)
-        va, vb = left.data(ROLE_SORT), right.data(ROLE_SORT)
-        try:
-            if va == vb:
-                return natural_key(a.name) < natural_key(b.name)
-            return va < vb
-        except TypeError:
-            return str(va) < str(vb)
+    def sort(self, column, order=Qt.AscendingOrder):
+        """Ordena la lista del modelo; el proxy solo filtra (su orden propio queda apagado)."""
+        if self.sourceModel() is not None:
+            self.sourceModel().sort_entries(column, order == Qt.AscendingOrder)
 
 
 # ----------------------------------------------------------------------------

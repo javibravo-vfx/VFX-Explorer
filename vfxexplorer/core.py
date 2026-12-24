@@ -599,6 +599,9 @@ def scan_dir(path, show_hidden=False, collapse=True, hint=None):
             except OSError:
                 is_dir = False
             mtime = st.st_mtime if st else 0
+            # copia en curso de fileops: no se lista (una vieja, de un corte de luz, sí: así se puede borrar)
+            if name.startswith("~vfxcopy_") and not is_dir and time.time() - mtime < 600:
+                continue
             if is_dir:
                 dirs.append(Entry(kind="dir", dirpath=path, name=name, path=os.path.join(path, name), mtime=mtime))
             else:
@@ -1054,6 +1057,9 @@ class Config:
         "colorspace": "acescg",
         "use_chromaticities": True,
         "threads": 4,
+        "copy_threads": 4,              # copiar / mover: archivos a la vez (en un disco rígido local, siempre 1)
+        "copy_verify": False,           # releer cada copia y compararla (SHA-256) antes de darla por buena
+        "export_opts": {},              # lo último elegido en Create MP4 / Contact sheet
         "show_hidden": False,
         "update_auto": False,           # Check for updates automatically (apagado por defecto)
         "update_last_check": 0,         # último chequeo exitoso (como mucho uno por día)

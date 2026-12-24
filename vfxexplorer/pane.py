@@ -19,6 +19,14 @@ from .models import (EntryModel, EntryProxy, ScanWorker, SearchWorker, ResolveWo
 from .widgets import GridDelegate, BreadcrumbBar, ListNameDelegate
 
 
+def selected_rows(view):
+    """Filas elegidas, por rangos: selectedIndexes() arma un índice por ítem y con miles tardaba segundos."""
+    rows = set()
+    for r in view.selectionModel().selection():
+        rows.update(range(r.top(), r.bottom() + 1))
+    return sorted(rows)
+
+
 class _ViewMixin:
     def mouseDoubleClickEvent(self, ev):
         """Doble click en el espacio vacío: subir un nivel."""
@@ -70,7 +78,7 @@ class _ViewMixin:
         """Arrastrar: en vez del thumbnail grande (que tapa el destino), una miniatura chica abajo a la derecha
         del cursor, apilada si son varias, con un circulito celeste que dice cuántas son."""
         from PySide6.QtGui import QDrag
-        rows = sorted({ix.row() for ix in self.selectionModel().selectedIndexes()})
+        rows = selected_rows(self)
         idx = [self.model().index(r, 0) for r in rows]
         md = self.model().mimeData(idx) if idx else None
         if md is None or not md.hasUrls():
@@ -2258,15 +2266,10 @@ class FilePane(QFrame):
 
     # ------------------------------------------------------------------ selección / abrir
     def selected_entries(self):
-        v = self.view()
-        rows = v.selectionModel().selectedRows(0) if v is self.list else v.selectionModel().selectedIndexes()
-        out, seen = [], set()
-        for ix in rows:
-            e = ix.data(ROLE_ENTRY)
-            if e is not None and e.kind != "header" and id(e) not in seen:
-                seen.add(id(e))
-                out.append(e)
-        return out
+        rows = selected_rows(self.view())
+        ents, px = self.model.entries, self.proxy
+        out = [ents[px.mapToSource(px.index(r, 0)).row()] for r in rows]
+        return [e for e in out if e.kind != "header"]
 
     def _activate(self, ix):
         e = ix.data(ROLE_ENTRY)

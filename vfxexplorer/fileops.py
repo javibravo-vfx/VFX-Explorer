@@ -4,13 +4,17 @@ papelera, carpeta nueva y portapapeles compatible con el Explorador de Windows."
 
 import os
 import re
+import errno
+import hashlib
 import shutil
 import ctypes
+import threading
 import time
+import uuid
 
 from PySide6.QtCore import QThread, Signal, QMimeData, QUrl, QFile
 
-from .core import IS_WIN, fwd, same_path, norm_key
+from .core import IS_WIN, same_path, norm_key
 
 DROP_EFFECT_FMT = 'application/x-qt-windows-mime;value="Preferred DropEffect"'
 INVALID_CHARS = set('<>:"/\\|?*')
@@ -247,22 +251,30 @@ def apply_renames(pairs):
         if os.path.exists(b) and norm_key(b) not in srcs:
             # en Windows renombrar solo mayúsculas/minúsculas es válido
             raise FileExistsError(f"Already exists: {os.path.basename(b)}")
-    if any(d in srcs for d in dsts):
-        tmp = []
-        for i, (a, b) in enumerate(pairs):
-            t = f"{a}.__sbtmp{i}"
-            os.rename(a, t)
-            tmp.append((t, b))
-        pairs = tmp
-    done = []
+    two_steps = any(d in srcs for d in dsts)
+    now = {}                                   # original → nombre que tiene ahora
     try:
+        if two_steps:
+            for i, (a, _) in enumerate(pairs):
+                t = f"{a}.__sbtmp{i}"
+                os.rename(a, t)
+                now[a] = t
         for a, b in pairs:
-            os.rename(a, b)
-            done.append((a, b))
+            os.rename(now.get(a, a), b)
+            now[a] = b
     except Exception:
-        for a, b in reversed(done):
+        # todo vuelve al nombre original (en dos pasos si hace falta: un nombre original puede estar ocupado)
+        back = [(cur, a) for a, cur in now.items()]
+        for i, (cur, a) in enumerate(back):
+            if two_steps and not cur.endswith(f".__sbtmp{i}"):
+                try:
+                    os.rename(cur, f"{a}.__sbtmp{i}")
+                    back[i] = (f"{a}.__sbtmp{i}", a)
+                except OSError:
+                    pass
+        for cur, a in back:
             try:
-                os.rename(b, a)
+                os.rename(cur, a)
             except OSError:
                 pass
         raise
@@ -357,14 +369,80 @@ def validate_transfer(sources, dest_dir, op):
     return None
 
 
+TMP_PREFIX = "~vfxcopy_"          # copia en curso (core.scan_dir no la lista mientras se escribe)
+BIG_FILE = 256 << 20              # desde acá los archivos van de a uno: varios grandes a la vez no suman
+
+
+def _not_same_device(ex):
+    return getattr(ex, "winerror", None) == 17 or ex.errno == errno.EXDEV
+
+
+def copy_threads(paths, count):
+    """Cuántos archivos a la vez. En la red y en los SSD conviene; un disco rígido local, de a uno."""
+    count = max(1, min(16, int(count or 1)))
+    if count > 1 and any(not is_network_path(p) and _spinning(p) for p in paths if p):
+        return 1
+    return count
+
+
+_SPIN = {}
+
+
+def _spinning(path):
+    """True si el disco local tiene «seek penalty» (rígido). Ante la duda, False."""
+    if not IS_WIN:
+        return False
+    letter = os.path.splitdrive(os.path.abspath(path))[0].upper()
+    if len(letter) != 2:
+        return False
+    if letter not in _SPIN:
+        _SPIN[letter] = _seek_penalty(letter)
+    return _SPIN[letter]
+
+
+def _seek_penalty(letter):
+    try:
+        from ctypes import wintypes
+
+        class QUERY(ctypes.Structure):
+            _fields_ = [("PropertyId", ctypes.c_int), ("QueryType", ctypes.c_int), ("Extra", ctypes.c_byte * 4)]
+
+        class RESULT(ctypes.Structure):
+            _fields_ = [("Version", wintypes.DWORD), ("Size", wintypes.DWORD), ("Penalty", ctypes.c_byte)]
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CreateFileW.restype = wintypes.HANDLE
+        k.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                  wintypes.DWORD, wintypes.HANDLE]
+        k.DeviceIoControl.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p,
+                                      wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        h = k.CreateFileW("\\\\.\\" + letter, 0, 3, None, 3, 0, None)          # sin permisos: solo consulta
+        if not h or h == wintypes.HANDLE(-1).value:
+            return False
+        try:
+            q, r, n = QUERY(7, 0), RESULT(), wintypes.DWORD()              # StorageDeviceSeekPenaltyProperty
+            ok = k.DeviceIoControl(h, 0x2D1400, ctypes.byref(q), ctypes.sizeof(q), ctypes.byref(r),
+                                   ctypes.sizeof(r), ctypes.byref(n), None)
+            return bool(ok and r.Penalty)
+        finally:
+            k.CloseHandle(h)
+    except Exception:
+        return False
+
+
 class FileOpWorker(QThread):
+    """Copiar / mover. Cada archivo se escribe con un nombre temporal en la carpeta destino y recién cuando está
+    completo toma el nombre final: si se cancela o se corta la red, lo que ya existía queda intacto y nunca hay
+    un archivo a medias con el nombre bueno. verify=True relee la copia y la compara (SHA-256) antes de eso."""
     progress = Signal(object, object, str)   # bytes o elementos, total, archivo actual
     done = Signal(int, list, bool)           # ok, errores, cancelado
 
-    def __init__(self, op, sources, dest_dir, overwrite, rename_map=None):
+    def __init__(self, op, sources, dest_dir, overwrite, rename_map=None, verify=False, threads=1):
         super().__init__()
         self.op, self.sources, self.dest, self.overwrite = op, list(sources), dest_dir, overwrite
-        self.rename_map = rename_map or {}          # duplicar en la misma carpeta: origen → destino
+        self.rename_map = rename_map or {}          # origen → destino (duplicar, deshacer un movimiento)
+        self.verify = verify
+        self.threads = threads
         self.cancelled = False
         self.ok = 0
         self.errors = []
@@ -372,67 +450,235 @@ class FileOpWorker(QThread):
         self.done_bytes = 0
         self.moved = set()
         self.by_item = False
+        self.verified = 0
+        # para deshacer
+        self.created = []           # copias nuevas: (destino, tamaño, fecha)
+        self.moves = []             # (origen, destino)
+        self.made_dirs = []
+        self.gone_dirs = []         # carpetas del origen que quedaron vacías y se sacaron
+        self.replaced = 0
+        self._lock = threading.Lock()
         self._last_progress = 0.0
 
     def _progress(self, source, final=False):
         now = time.monotonic()
-        if final or now - self._last_progress >= 0.05:
+        with self._lock:
+            if not final and now - self._last_progress < 0.05:
+                return
             self._last_progress = now
             done = self.ok if self.by_item else self.done_bytes
-            self.progress.emit(done, self.total, os.path.basename(source))
+        self.progress.emit(done, self.total, os.path.basename(source))
 
-    def _same_dev(self, src):
+    @staticmethod
+    def _same_dev(src, dst):
         try:
-            return os.stat(src).st_dev == os.stat(self.dest).st_dev
+            d = os.path.dirname(dst)
+            while not os.path.isdir(d) and os.path.dirname(d) != d:
+                d = os.path.dirname(d)
+            return os.stat(src).st_dev == os.stat(d).st_dev
         except OSError:
             return False
 
     def _plan(self):
         tasks = []  # (tipo, src, dst, size)
+        same = {}
         for src in self.sources:
+            if self.cancelled:
+                break
+            src = src.rstrip("\\/") or src
             dst = self.rename_map.get(src) or os.path.join(self.dest, os.path.basename(src))
             if same_path(src, dst) or not os.path.exists(src):
                 continue
-            fast_move = self.op == "move" and self._same_dev(src)
+            fast_move = False
+            if self.op == "move":
+                k = (os.path.dirname(src), os.path.dirname(dst), os.path.isdir(src) and src)
+                if k not in same:
+                    same[k] = self._same_dev(src, dst)
+                fast_move = same[k]
             if os.path.isdir(src):
                 if fast_move and not os.path.exists(dst):
                     tasks.append(("rename", src, dst, 0))
                     continue
-                for root, dirs, files in os.walk(src):
-                    rel = os.path.relpath(root, src)
-                    droot = os.path.normpath(os.path.join(dst, rel))
-                    tasks.append(("mkdir", root, droot, 0))
-                    for f in files:
-                        s, d = os.path.join(root, f), os.path.join(droot, f)
-                        if os.path.exists(d) and not self.overwrite:
-                            continue
-                        size = os.path.getsize(s)
-                        tasks.append(("rename" if fast_move else "copy", s, d, size))
-                if self.op == "move":
-                    tasks.append(("prune", src, "", 0))
+                self._plan_tree(tasks, src, dst, "rename" if fast_move else "copy")
             else:
                 if os.path.exists(dst) and not self.overwrite:
                     continue
-                size = os.path.getsize(src)
-                tasks.append(("rename" if fast_move else "copy", src, dst, size))
+                tasks.append(("rename" if fast_move else "copy", src, dst, os.path.getsize(src)))
         return tasks
 
-    def _copy_file(self, s, d):
-        with open(s, "rb") as fi, open(d, "wb") as fo:
+    def _plan_tree(self, tasks, src, dst, kind):
+        for root, dirs, files in os.walk(src):
+            droot = os.path.normpath(os.path.join(dst, os.path.relpath(root, src)))
+            tasks.append(("mkdir", root, droot, 0))
+            for f in files:
+                s, d = os.path.join(root, f), os.path.join(droot, f)
+                if os.path.exists(d) and not self.overwrite:
+                    continue
+                tasks.append((kind, s, d, os.path.getsize(s)))
+        if self.op == "move":
+            tasks.append(("prune", src, "", 0))
+
+    # ---------------- un archivo
+    def _hash_back(self, path):
+        h = hashlib.sha256()
+        with open(path, "rb", buffering=0) as f:
             while True:
                 if self.cancelled:
                     raise InterruptedError()
-                buf = fi.read(CHUNK)
+                buf = f.read(CHUNK)
                 if not buf:
+                    return h.digest()
+                h.update(buf)
+
+    def _copy_file(self, s, d):
+        folder = os.path.dirname(d)
+        tmp = os.path.join(folder, f"{TMP_PREFIX}{uuid.uuid4().hex[:12]}.tmp")
+        h = hashlib.sha256() if self.verify else None
+        n = 0
+        try:
+            with open(s, "rb", buffering=0) as fi, open(tmp, "xb", buffering=0) as fo:
+                while True:
+                    if self.cancelled:
+                        raise InterruptedError()
+                    buf = fi.read(CHUNK)
+                    if not buf:
+                        break
+                    if h:
+                        h.update(buf)
+                    view = memoryview(buf)
+                    while view:                              # sin buffer, write() puede escribir menos
+                        view = view[fo.write(view):]
+                    n += len(buf)
+                    with self._lock:
+                        self.done_bytes += len(buf)
+                    if not self.by_item:
+                        self._progress(s)
+                if h:
+                    os.fsync(fo.fileno())
+            if os.path.getsize(tmp) != n:
+                raise OSError("the copy is incomplete (size doesn't match)")
+            if h and self._hash_back(tmp) != h.digest():
+                raise OSError("verification failed: the copy is different from the original")
+            try:
+                shutil.copystat(s, tmp)
+            except OSError:                                  # NAS que no acepta atributos: al menos la fecha
+                try:
+                    st = os.stat(s)
+                    os.utime(tmp, ns=(st.st_atime_ns, st.st_mtime_ns))
+                except OSError:
+                    pass
+            existed = os.path.lexists(d)
+            if existed and not self.overwrite:               # apareció mientras se copiaba
+                raise FileExistsError("already exists")
+            if self.cancelled:
+                raise InterruptedError()
+            for wait in (0.1, 0.3, 0.8, 0):                  # recién acá se toca lo que había
+                try:
+                    os.replace(tmp, d)
                     break
-                fo.write(buf)
-                self.done_bytes += len(buf)
-                if not self.by_item:
-                    self._progress(s)
-        shutil.copystat(s, d)
+                except PermissionError:                      # el antivirus suele tenerla abierta un instante
+                    if not wait:
+                        raise
+                    time.sleep(wait)
+        except BaseException:
+            try:
+                if os.path.lexists(tmp):
+                    try:
+                        os.chmod(tmp, 0o666)                 # copystat pudo dejarla de solo lectura
+                    except OSError:
+                        pass
+                    os.remove(tmp)
+            except OSError:
+                pass
+            raise
+        with self._lock:
+            if h:
+                self.verified += 1
+            if existed:
+                self.replaced += 1
+            elif self.op == "copy":
+                try:
+                    st = os.stat(d)
+                    self.created.append((d, st.st_size, st.st_mtime))
+                except OSError:
+                    pass
+
+    def _move_done(self, s, d):
+        with self._lock:
+            self.moves.append((s, d))
+            if s in self._roots:
+                self.moved.add(s)
+
+    def _run_copy(self, s, d):
+        if self.cancelled:
+            return
+        try:
+            self._copy_file(s, d)
+            if self.op == "move":
+                try:
+                    os.remove(s)
+                except OSError as ex:
+                    raise OSError(f"copied, but the original could not be removed ({ex.strerror or ex})")
+                self._move_done(s, d)
+            with self._lock:
+                self.ok += 1
+            if self.by_item:
+                self._progress(s)
+        except InterruptedError:
+            pass
+        except Exception as ex:
+            with self._lock:
+                self.errors.append(f"{os.path.basename(s)}: {ex}")
+
+    def _copy_all(self, tasks):
+        """Los chicos (frames) de a varios a la vez; los grandes, de a uno."""
+        big = [t for t in tasks if t[3] >= BIG_FILE]
+        small = [t for t in tasks if t[3] < BIG_FILE]
+        if self.threads > 1 and len(small) > 1:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(min(self.threads, len(small)), "copy") as ex:
+                list(ex.map(lambda t: self._run_copy(t[1], t[2]), small))
+        else:
+            for t in small:
+                self._run_copy(t[1], t[2])
+        for t in big:
+            self._run_copy(t[1], t[2])
+
+    def _mkdir(self, d):
+        new = []
+        cur = d
+        while cur and not os.path.isdir(cur) and os.path.dirname(cur) != cur:
+            new.append(cur)
+            cur = os.path.dirname(cur)
+        os.makedirs(d, exist_ok=True)
+        self.made_dirs.extend(reversed(new))
+
+    def _rename(self, s, d):
+        """Mover en el mismo disco. Devuelve las tareas de copia si al final era otro disco."""
+        existed = os.path.isfile(d)
+        if os.path.lexists(d) and not self.overwrite:
+            raise FileExistsError("already exists")
+        try:
+            os.replace(s, d)
+        except OSError as ex:
+            if not _not_same_device(ex):
+                raise
+            more = []
+            if os.path.isdir(s):
+                self._plan_tree(more, s, d, "copy")
+            else:
+                more.append(("copy", s, d, os.path.getsize(s)))
+            return more
+        self.replaced += existed
+        self._move_done(s, d)
+        self.ok += 1
+        self._progress(s)
+        return []
 
     def run(self):
+        self._roots = set(self.sources) | {x.rstrip("\\/") for x in self.sources} if self.op == "move" else set()
         try:
+            self.threads = copy_threads(self.sources[:1] + [self.dest], self.threads)
             tasks = self._plan()
         except Exception as ex:
             self.done.emit(0, [str(ex)], False)
@@ -443,53 +689,50 @@ class FileOpWorker(QThread):
             self.total = sum(t[0] in ("rename", "copy") for t in tasks) or 1
         if tasks:
             self._progress(tasks[0][1])
-        roots = set(self.sources) if self.op == "move" else set()
-        for kind, s, d, size in tasks:
-            if self.cancelled:
-                break
-            try:
-                if kind == "mkdir":
-                    os.makedirs(d, exist_ok=True)
-                elif kind == "rename":
-                    try:
-                        if self.overwrite and os.path.isfile(d):
-                            os.remove(d)
-                        os.replace(s, d)
-                    except OSError:
-                        if os.path.isdir(s):
-                            shutil.copytree(s, d, dirs_exist_ok=True)
-                            shutil.rmtree(s)
-                        else:
-                            self._copy_file(s, d)
-                            os.remove(s)
-                    if s in roots:
-                        self.moved.add(s)
-                    self.ok += 1
-                    self._progress(s)
-                elif kind == "copy":
-                    self._copy_file(s, d)
-                    if self.op == "move":
-                        os.remove(s)
-                        if s in roots:
-                            self.moved.add(s)
-                    self.ok += 1
-                    if self.by_item:
-                        self._progress(s)
-                elif kind == "prune":
-                    for root, dirs, files in os.walk(s, topdown=False):
-                        if not os.listdir(root):
-                            os.rmdir(root)
-                            if root == s:
-                                self.moved.add(s)
-            except InterruptedError:
-                try:
-                    if os.path.isfile(d):
-                        os.remove(d)   # archivo a medio copiar
-                except OSError:
-                    pass
-                break
-            except Exception as ex:
-                self.errors.append(f"{os.path.basename(s)}: {ex}")
+        try:
+            self._steps(tasks)
+        except Exception as ex:
+            self.errors.append(str(ex))
         if tasks and not self.cancelled:
             self._progress(tasks[-1][1], final=True)
         self.done.emit(self.ok, self.errors, self.cancelled)
+
+    def _steps(self, tasks):
+        copies, prunes, extra = [], [], []
+        for kind, s, d, size in tasks:
+            if self.cancelled:
+                return
+            try:
+                if kind == "mkdir":
+                    self._mkdir(d)
+                elif kind == "rename":
+                    if not os.path.isdir(os.path.dirname(d)):
+                        self._mkdir(os.path.dirname(d))
+                    extra += self._rename(s, d)
+                elif kind == "copy":
+                    if not os.path.isdir(os.path.dirname(d)):
+                        self._mkdir(os.path.dirname(d))
+                    copies.append((kind, s, d, size))
+                elif kind == "prune":
+                    prunes.append(s)
+            except Exception as ex:
+                self.errors.append(f"{os.path.basename(s)}: {ex}")
+        self._copy_all(copies)
+        if extra and not self.cancelled:              # Windows decía «mismo disco» y no lo era
+            n = sum(t[3] for t in extra)
+            if n:
+                self.total = n if self.by_item else self.total + n
+                self.by_item = False
+            self._steps(extra)
+        if self.cancelled:
+            return
+        for s in prunes:
+            for root, dirs, files in os.walk(s, topdown=False):
+                try:
+                    if not os.listdir(root):
+                        os.rmdir(root)
+                        self.gone_dirs.append(root)
+                        if root in self._roots:
+                            self.moved.add(root)
+                except OSError as ex:
+                    self.errors.append(f"{os.path.basename(root)}: {ex}")

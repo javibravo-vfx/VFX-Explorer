@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.71.0
+
+- **Folders with thousands of files no longer freeze the window.** Sorting is done once, over the whole list, and the selection is read by ranges. With 10,000 files (test machine): open 6.3 s → 0.3 s, sort by size 1.8 s → 0.1 s, select all 9.6 s → 0.15 s.
+- **Safe copy and move.** Every file is written under a temporary name and takes its real name only when it is complete. Cancelling, or losing the network, while replacing a file no longer deletes or damages the one that was already there.
+- **Undo (Ctrl+Z)** for rename (sequences too), change extension, move, copy and new folder; also in the right-click menu. It never overwrites: what can't go back is left where it is and listed. Copies edited afterwards are kept. Replaced and permanently deleted files can't be undone; Ctrl+Z after Del offers to open the Recycle Bin. The history (50 steps) lasts until the app is closed.
+- **Several files copied at once** (4; Settings › General): faster with sequences on a NAS or an SSD. A local hard disk still copies one at a time, and so do files over 256 MB. The progress window shows the speed.
+- **Verified copy**: right click › Paste and verify, or always (Settings › General). Reads each copy back and compares it (SHA-256) before giving it its name; a move only removes the original after that.
+- **Create for review** (right click): **MP4 video** from a sequence — frame rate, range, size, quality, name and frame number — with the same colors as the previews; missing frames hold the previous one and say so in red. **Contact sheet** (JPG / PNG) from a sequence, a video or several items.
+- A rename that fails halfway puts every file back to its original name.
+- Closing the app during a copy asks first.
+
 ## 0.70.7
 
 - **Lighting tasks get a `lightrig` folder**: the default 3D template (and Settings › Pipeline ▸ Load example) now creates `8_lighting/1_projects/textures, hdri, lightrig, import, refs, cache`. Light Rig in the 3ds Max Studio Toolbar keeps each shot's lighting setup there, so it stays with the shot.

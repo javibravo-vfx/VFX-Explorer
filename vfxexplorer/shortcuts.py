@@ -43,6 +43,7 @@ SHORTCUTS = [
         ("Del", "Send to the Recycle Bin (network drives: asks, deletes permanently)"),
         ("Shift+Del", "Delete permanently (asks)"),
         ("Ctrl+C  /  Ctrl+X  /  Ctrl+V", "Copy / Cut / Paste"),
+        ("Ctrl+Z", "Undo rename, move, copy or new folder"),
         ("Ctrl+Shift+C", "Copy path with / (sequences as ####)"),
         ("Ctrl+Alt+C", "Copy path for Nuke (sequences as %04d with the frame range)"),
         ("Ctrl+Shift+N", "New folder (name ready to edit)"),

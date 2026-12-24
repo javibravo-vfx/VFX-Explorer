@@ -417,6 +417,10 @@ class Icons:
         elif kind == "up":
             path.moveTo(s * .5, s * .8); path.lineTo(s * .5, s * .22)
             path.moveTo(s * .26, s * .45); path.lineTo(s * .5, s * .22); path.lineTo(s * .74, s * .45)
+        elif kind == "undo":
+            path.moveTo(s * .40, s * .20); path.lineTo(s * .20, s * .40); path.lineTo(s * .40, s * .60)
+            path.moveTo(s * .20, s * .40); path.lineTo(s * .58, s * .40)
+            path.cubicTo(s * .88, s * .40, s * .88, s * .80, s * .58, s * .80); path.lineTo(s * .42, s * .80)
         elif kind == "reload":
             p.drawArc(QRectF(s * .2, s * .2, s * .6, s * .6), 40 * 16, 290 * 16)
             path.moveTo(s * .80, s * .18); path.lineTo(s * .80, s * .40); path.lineTo(s * .58, s * .40)
@@ -1945,6 +1949,16 @@ class SettingsDialog(QDialog):
         self.hideext.setToolTip("To change an extension: right click › Change extension…")
         self.hideext.setChecked(cfg["hide_extensions"] is not False)
         lay.addRow("", self.hideext)
+        self.copythr = QSpinBox()
+        self.copythr.setRange(1, 16)
+        self.copythr.setValue(int(cfg["copy_threads"] or 1))
+        self.copythr.setToolTip("Copy and move: how many files at the same time. More helps with sequences on a NAS or "
+                                "an SSD;\na local hard disk always copies one at a time.")
+        lay.addRow("Files copied at once:", self.copythr)
+        self.copyver = QCheckBox("Verify every copy (compares it with the original; slower)")
+        self.copyver.setToolTip("SHA-256 of the original and of the copy. Off: use Paste and verify when you need it.")
+        self.copyver.setChecked(bool(cfg["copy_verify"]))
+        lay.addRow("", self.copyver)
         self.fsizes = QCheckBox("Calculate folder sizes (in the background)")
         self.fsizes.setChecked(bool(cfg["folder_sizes"]))
         lay.addRow("", self.fsizes)
@@ -2287,6 +2301,8 @@ class SettingsDialog(QDialog):
         cfg["use_chromaticities"] = self.chroma.isChecked()
         cfg["sidecar_previews"] = self.sidecar.isChecked()
         cfg["threads"] = self.threads.value()
+        cfg["copy_threads"] = self.copythr.value()
+        cfg["copy_verify"] = self.copyver.isChecked()
         cfg["history_max"] = self.histmax.value()
         hidden_changed = cfg["show_hidden"] != self.hidden.isChecked()
         cfg["show_hidden"] = self.hidden.isChecked()

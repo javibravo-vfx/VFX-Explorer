@@ -37,6 +37,9 @@ Get the latest Windows x64 portable ZIP from **[Releases](https://github.com/jav
 | **Dual pane** | Side by side (F9) or one above the other (F10); F6 switches pane (or click its tabs). One search box and one ← → ↑ ⟳ for both: they work on the active pane. Closing the only tab of a pane closes that pane. Copy or move to the other pane from the menu or by dragging |
 | **Breadcrumb** | Every segment is clickable and `›` lists its subfolders. Click the empty space (or Ctrl+L) to type a path |
 | **File operations** | Copy / cut / paste (Ctrl+C/X/V, compatible with Windows Explorer), drag in grid or list (onto a folder, the other pane, a tree, a tab, or to/from Windows Explorer), copy and move with progress and cancel, Del sends to the Recycle Bin, Ctrl+Shift+N creates a folder. Sequences are always one item |
+| **Safe copy** | Every file takes its real name only when it is complete: cancelling or losing the network never damages the file being replaced. Several files at once, and **Paste and verify** (or always, in ⚙ › General) compares each copy with the original |
+| **Undo** | Ctrl+Z undoes rename, move, copy, change extension and new folder, without overwriting anything |
+| **Create for review** | Right-click a sequence › **MP4 video** (frame rate, range, size, name and frame number) or **Contact sheet** (also for videos and several items) |
 | **Rename sequences** | **F2** edits the name in place, like a file: `plate_v001.####.exr` → `sh010_plate_v002.####.exr` renames every frame. Changing the number of `#` changes the padding. «Renumber sequence…» (right-click) changes the first frame (e.g. 1 → 1001) |
 | **Folder sizes** | Optional (⚙ › General): computed in the background, shown in grid and list |
 | **Tags / rating / collections** | Off by default; enable them in ⚙ › General. Rating ★1–5 (Ctrl+0…5), tags (Ctrl+E) and collections that group assets from different folders without moving them |
@@ -56,6 +59,7 @@ Get the latest Windows x64 portable ZIP from **[Releases](https://github.com/jav
 | F9 / F6 | Dual pane / switch pane |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste files |
 | Ctrl+Shift+C · Ctrl+Alt+C | Copy `####` path · Nuke path |
+| Ctrl+Z | Undo rename, move, copy or new folder |
 | F2 | Rename in place (sequences too) |
 | Ctrl+B | Subfolders: every file of the branch / search the branch |
 | Ctrl+Shift+E / Ctrl+Shift+L | File Explorer / VFX Library |
