@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.70.8
+
+- **Version badge**: in the grid, files and sequences with a version in their name (`v1`, `v01`, `v001`…) show it at the bottom right of the thumbnail. Comparisons show both (`v001 vs v002`); with several versions in the name, the last one. While scrubbing, the percentage or frame number moves to its left.
+
 ## 0.70.7
 
 - **Lighting tasks get a `lightrig` folder**: the default 3D template (and Settings › Pipeline ▸ Load example) now creates `8_lighting/1_projects/textures, hdri, lightrig, import, refs, cache`. Light Rig in the 3ds Max Studio Toolbar keeps each shot's lighting setup there, so it stays with the shot.
