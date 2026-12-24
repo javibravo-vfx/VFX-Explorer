@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.71.2
+
+- Folders where at least half of the files are videos open in Large icons, like folders with images or sequences already did. A folder where you chose a view keeps it.
+
 ## 0.71.1
 
 - **Folders with thousands of files no longer freeze the window.** Sorting is done once, over the whole list, and the selection is read by ranges. With 10,000 files (test machine): open 6.3 s → 0.3 s, sort by size 1.8 s → 0.1 s, select all 9.6 s → 0.15 s.

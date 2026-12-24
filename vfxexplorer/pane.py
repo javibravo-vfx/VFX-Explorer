@@ -1205,12 +1205,15 @@ class FilePane(QFrame):
         self._apply_state(st)
 
     def _auto_image_view(self, entries):
-        """Carpeta sin vista guardada con secuencias o imágenes → Íconos grandes directamente."""
+        """Carpeta sin vista guardada con secuencias o imágenes, o donde al menos la mitad de los archivos son
+        videos → Íconos grandes directamente. (Un MP4 suelto entre archivos de trabajo sigue en lista.)"""
         k = self._fv_key()
         if not k or k == THISPC or (self.app.cfg["folder_views"] or {}).get(k) \
                 or not getattr(self, "_fv_generic", False):      # Downloads, Pictures… tienen la suya
             return
-        if any(e.kind == "seq" or (e.kind == "file" and e.ext in IMAGE_EXTS) for e in entries):
+        files = [e for e in entries if e.kind in ("file", "seq")]
+        videos = sum(e.cat == "video" for e in files)
+        if any(e.kind == "seq" or e.ext in IMAGE_EXTS for e in files) or (videos and videos * 2 >= len(files)):
             self._apply_state(self.PICTURES_DEFAULT, details=False)
 
     def _apply_state(self, st, details=True):

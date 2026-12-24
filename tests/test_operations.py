@@ -306,6 +306,32 @@ def test_sorting(tmp):
     w.close()
 
 
+def test_auto_view(tmp):
+    cases = {"videos": (["a.mp4", "b.mov"], "grid"), "half": (["a.mp4", "b.nk"], "grid"),
+             "work": (["a.mp4", "b.nk", "c.max"], "list"), "image": (["a.jpg", "b.nk", "c.max"], "grid"),
+             "docs": (["a.txt"], "list"), "empty": ([], "list")}
+    for d, (names, _) in cases.items():
+        os.makedirs(f"{tmp}/v/{d}/sub")
+        for n in names:
+            put(f"{tmp}/v/{d}/{n}")
+    w = window(tmp)
+    p = w.active
+    pump(lambda: getattr(w, "_ready", False))
+    for d, (names, want) in cases.items():
+        p.navigate(f"{tmp}/v/{d}")
+        pump(lambda: listed(w, f"{tmp}/v/{d}") and len(p.model.items()) == len(names) + 1)
+        assert p.view_mode == want, (d, p.view_mode)
+    p.navigate(f"{tmp}/v/videos")                             # la vista elegida a mano manda
+    pump(lambda: listed(w, f"{tmp}/v/videos"))
+    p.set_view("list")
+    p.navigate(f"{tmp}/v/image")
+    pump(lambda: listed(w, f"{tmp}/v/image"))
+    p.navigate(f"{tmp}/v/videos")
+    pump(lambda: listed(w, f"{tmp}/v/videos"))
+    assert p.view_mode == "list"
+    w.close()
+
+
 def test_big_folder_speed(tmp):
     d = tmp + "/big"
     os.makedirs(d)
