@@ -4280,6 +4280,12 @@ class MainWindow(UndoMixin, QMainWindow):
                       + "\nWorkspace pin (only this workspace) · F2 to rename here")
         return it
 
+    def _pin_meta_item(self, it, path):
+        meta = self.pin_meta(path)
+        it.setData(ROLE_META, meta)
+        if meta and meta.get("task"):
+            it.setToolTip(f"{it.toolTip()}\nTask: {meta['task']}")
+
     def _fill_wpins(self):
         w = self._ws_entry()
         names = self.cfg["quick_names"] or {}
@@ -4288,7 +4294,7 @@ class MainWindow(UndoMixin, QMainWindow):
         for x in (w or {}).get("pins", []):
             it = self._pin_item(x, names)
             it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsDragEnabled | Qt.ItemIsEditable)
-            it.setData(ROLE_META, self.pin_meta(self._pin_path(x)))
+            self._pin_meta_item(it, self._pin_path(x))
             self.wpins.addItem(it)
         if not (w or {}).get("pins"):
             it = QListWidgetItem("Drop folders or files here: only this workspace sees them")
@@ -4317,7 +4323,7 @@ class MainWindow(UndoMixin, QMainWindow):
             for x in pins:
                 it = self._pin_item(x, names)
                 it.setData(Qt.UserRole + 5, True)
-                it.setData(ROLE_META, self.pin_meta(self._pin_path(x)))
+                self._pin_meta_item(it, self._pin_path(x))
                 it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsEditable)
                 F.addItem(it)
         F.blockSignals(False)
@@ -4626,10 +4632,20 @@ class MainWindow(UndoMixin, QMainWindow):
     def pin_meta(self, path):
         w = self._ws_entry()
         d = ((w or {}).get("pin_meta") or {}).get(norm_key(path))
-        return dict(d) if d else None
+        if not d:
+            return None
+        d = dict(d)
+        if d.get("task"):                       # se guarda el nombre; la sigla sale de la lista de ahora
+            from .quicklist import task_short
+            d["task_short"] = dict(x for x in self.pin_tasks() if x).get(d["task"]) or task_short(d["task"])
+        return d
 
-    def set_pin_meta(self, path, status=False, pct=False):
-        """status / pct: False = no tocar, None = sacar. Approved y Delivered ponen el 100 %."""
+    def pin_tasks(self):
+        from .quicklist import parse_pin_tasks
+        return parse_pin_tasks(self.cfg["pin_tasks"])
+
+    def set_pin_meta(self, path, status=False, pct=False, task=False):
+        """status / pct / task: False = no tocar, None = sacar. Approved y Delivered ponen el 100 %."""
         w = self._ws_entry()
         if w is None:
             return
@@ -4648,6 +4664,11 @@ class MainWindow(UndoMixin, QMainWindow):
                 d.pop("pct", None)
             else:
                 d["pct"] = int(pct)
+        if task is not False:
+            if task:
+                d["task"] = task
+            else:
+                d.pop("task", None)
         if d:
             allm[k] = d
         else:
@@ -4658,6 +4679,19 @@ class MainWindow(UndoMixin, QMainWindow):
     def _pin_status_menus(self, m, p):
         from .quicklist import PIN_STATUSES, PIN_PCTS
         cur = self.pin_meta(p) or {}
+        tm = m.addMenu("Task")
+        tasks = self.pin_tasks()
+        if cur.get("task") and cur["task"] not in [x[0] for x in tasks if x]:
+            tasks = [(cur["task"], ""), None] + tasks          # se sacó de la lista, pero el pin la tiene
+        for x in tasks:
+            if x is None:
+                tm.addSeparator()
+                continue
+            a = tm.addAction(x[0].replace("&", "&&"), lambda n=x[0]: self.set_pin_meta(p, task=n))
+            a.setCheckable(True)
+            a.setChecked(cur.get("task") == x[0])
+        tm.addSeparator()
+        tm.addAction("No task", lambda: self.set_pin_meta(p, task=None)).setEnabled(bool(cur.get("task")))
         sm = m.addMenu("Status")
         for k, name, color in PIN_STATUSES:
             a = sm.addAction(_dot_icon(color), name, lambda k=k: self.set_pin_meta(p, status=k))
@@ -5252,6 +5286,7 @@ class MainWindow(UndoMixin, QMainWindow):
                     pb.reload()
             for pb in self.pipebars:
                 pb.relabel()                       # mayúsculas / prefijos de los dropdowns
+            self._qa_refresh()                         # siglas de las tasks en los pins
             self.colors.reload()
             self.update_palette_icon()
             self._cf_rules = None

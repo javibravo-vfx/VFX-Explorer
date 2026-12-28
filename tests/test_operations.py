@@ -134,8 +134,11 @@ def test_rename_rollback(tmp):
 
 # ---------------------------------------------------------------- deshacer
 def window(tmp):
-    from vfxexplorer.mainwindow import MainWindow
-    w = MainWindow(tmp + "/data")
+    from vfxexplorer import mainwindow
+    cfg = tmp + "/_settings"                                 # cada prueba con su configuración, no la del repo
+    os.makedirs(cfg, exist_ok=True)
+    mainwindow.data_dir = lambda: cfg
+    w = mainwindow.MainWindow(tmp + "/data")
     w.resize(1300, 800)
     w.show()
     return w
@@ -246,6 +249,34 @@ def test_undo_window(tmp):
         w.undo_stack.pop()
     w.op_undo()
     assert w.status._full == "Nothing to undo", w.status._full
+    w.close()
+
+
+def test_pin_tasks(tmp):
+    from vfxexplorer.quicklist import parse_pin_tasks, pin_meta_width, ROLE_META
+    t = parse_pin_tasks("")
+    names = [x[0] for x in t if x]
+    assert names[:3] == ["Plate", "References", "Matchmove"] and ("Comp", "COMP") in t and t.count(None) == 3
+    assert parse_pin_tasks("\n\nLookdev\n\n\nComp=CMP\ncomp = X\n\n") == [("Lookdev", "LOOKD"), None, ("Comp", "CMP")]
+    w = window(tmp)
+    pump(lambda: getattr(w, "_ready", False))
+    d = tmp + "/ERSO_5027_2500_WAN"
+    os.makedirs(d)
+    w.cfg["workspaces"] = [{"name": "AMB", "state": None, "pins": [d]}]
+    w._ws_entry = lambda: w.cfg["workspaces"][0]
+    w.set_pin_meta(d, status="in_progress", task="Matchmove")
+    assert w.pin_meta(d) == {"status": "in_progress", "task": "Matchmove", "task_short": "MM"}
+    assert w._ws_entry()["pin_meta"][norm_key(d)] == {"status": "in_progress", "task": "Matchmove"}
+    w._fill_wpins()
+    it = w.wpins.item(0)
+    assert it.data(ROLE_META)["task_short"] == "MM" and "Task: Matchmove" in it.toolTip()
+    f = w.wpins.font()
+    assert pin_meta_width(w.pin_meta(d), f) > pin_meta_width({"status": "in_progress"}, f) > pin_meta_width({"pct": 50}, f) == 0
+    w.cfg["pin_tasks"] = "Comp"                                # la sacan de la lista: el pin la conserva
+    assert w.pin_meta(d)["task_short"] == "MATCH"
+    w.set_pin_meta(d, task=None)
+    w.set_pin_meta(d, status=None)
+    assert w.pin_meta(d) is None
     w.close()
 
 

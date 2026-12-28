@@ -4,8 +4,8 @@ pin a la derecha, y soltar carpetas encima para fijarlas."""
 
 import os
 
-from PySide6.QtCore import Qt, QSize, QRect, Signal, QMimeData, QUrl
-from PySide6.QtGui import QPainter, QColor, QPen
+from PySide6.QtCore import Qt, QSize, QRect, QRectF, Signal, QMimeData, QUrl
+from PySide6.QtGui import QPainter, QColor, QPen, QFont, QFontMetrics
 from PySide6.QtWidgets import (QListWidget, QStyledItemDelegate, QAbstractItemView, QStyle, QToolButton,
                                QStyleOptionViewItem)
 
@@ -51,6 +51,64 @@ PIN_STATUSES = (
 PIN_STATUS = {k: (n, c) for k, n, c in PIN_STATUSES}
 PIN_PCTS = (0, 25, 50, 75, 100)
 
+# Tasks de un pin: una por línea, «Nombre = SIGLA»; una línea vacía separa grupos en el menú
+DEFAULT_PIN_TASKS = """Plate = PLATE
+References = REF
+Matchmove = MM
+Roto = ROTO
+Paint / Cleanup = PAINT
+
+Model = MODEL
+Retopo = RETOPO
+Textures / Shaders = TEX
+Rigging = RIG
+Animation = ANIM
+FX = FX
+Lighting = LGT
+
+DMP = DMP
+Comp = COMP
+
+Editorial / Conform = EDIT"""
+
+
+def parse_pin_tasks(text):
+    """[(nombre, sigla) | None (separador)]. Sin sigla, sale del nombre: «Lookdev» → LOOKD."""
+    out, seen = [], set()
+    for line in (text or DEFAULT_PIN_TASKS).splitlines():
+        name, _, short = (x.strip() for x in line.partition("="))
+        if not name:
+            if out and out[-1] is not None:
+                out.append(None)
+            continue
+        if name.lower() not in seen:
+            seen.add(name.lower())
+            out.append((name, (short or task_short(name))[:8]))
+    while out and out[-1] is None:
+        out.pop()
+    return out
+
+
+def task_short(name):
+    return (name.split()[0] if name.split() else name)[:5].upper()
+
+
+def _meta_font(font):
+    f = QFont(font)
+    f.setPointSizeF(max(6.5, f.pointSizeF() * 0.78))
+    return f
+
+
+def pin_meta_width(meta, font):
+    """Lo que ocupan la task y el estado a la derecha (0 = nada): ahí termina el nombre."""
+    fm = QFontMetrics(_meta_font(font))
+    st = PIN_STATUS.get((meta or {}).get("status") or "")
+    task = (meta or {}).get("task_short") or ""
+    w = fm.horizontalAdvance(st[0]) + 12 if st else 0
+    if task:
+        w += fm.horizontalAdvance(task) + 10 + (5 if st else 0)
+    return w + 6 if w else 0
+
 
 def paint_pin_meta(p, rect, meta, right_pad=30, left=None):
     """Estado (pastilla a la derecha, antes del clavito) y % hecho (barrita finita abajo) de un pin.
@@ -58,15 +116,15 @@ def paint_pin_meta(p, rect, meta, right_pad=30, left=None):
     if not meta:
         return None
     st = PIN_STATUS.get(meta.get("status") or "")
+    task = meta.get("task_short") or ""
     pct = meta.get("pct")
     p.save()
     p.setRenderHint(QPainter.Antialiasing)
     x0 = None
     color = QColor(st[1]) if st else QColor("#4cc2ff")
+    font = _meta_font(p.font())
     if st:
-        f = p.font()
-        f.setPointSizeF(max(6.5, f.pointSizeF() * 0.78))
-        p.setFont(f)
+        p.setFont(font)
         fm = p.fontMetrics()
         w = fm.horizontalAdvance(st[0]) + 12
         h = fm.height() + 2
@@ -78,6 +136,18 @@ def paint_pin_meta(p, rect, meta, right_pad=30, left=None):
         p.drawRoundedRect(r, h / 2, h / 2)
         p.setPen(color)
         p.drawText(r, Qt.AlignCenter, st[0])
+        x0 = r.left()
+    if task:                                    # gris y con borde: el color es solo del estado
+        p.setFont(font)
+        fm = p.fontMetrics()
+        w, h = fm.horizontalAdvance(task) + 10, fm.height() + 2
+        end = x0 - 5 if x0 is not None else rect.right() - right_pad
+        r = QRect(end - w, rect.center().y() - h // 2 - 1, w, h)
+        p.setPen(QPen(QColor("#50545c"), 1))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(QRectF(r).adjusted(.5, .5, -.5, -.5), 3, 3)
+        p.setPen(QColor("#b4b8bf"))
+        p.drawText(r, Qt.AlignCenter, task)
         x0 = r.left()
     if pct is not None:
         lx = (left if left is not None else rect.left() + 30)
@@ -119,10 +189,10 @@ class QuickDelegate(QStyledItemDelegate):
             p.setOpacity(0.4)
         meta = index.data(ROLE_META)
         full = QRect(option.rect)
-        if meta and meta.get("status") in PIN_STATUS:     # el nombre no pasa por debajo de la pastilla
+        mw = pin_meta_width(meta, self.view.font())
+        if mw:                                            # el nombre no pasa por debajo de las pastillas
             option = QStyleOptionViewItem(option)
-            option.rect = option.rect.adjusted(0, 0, -(30 + self.view.fontMetrics().horizontalAdvance(
-                PIN_STATUS[meta["status"]][0]) * 0.8 + 18), 0)
+            option.rect = option.rect.adjusted(0, 0, -(30 + mw), 0)
             super().paint(p, option, index)
         else:
             super().paint(p, option, index)

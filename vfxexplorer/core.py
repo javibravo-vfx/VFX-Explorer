@@ -1147,6 +1147,7 @@ class Config:
         "pipeline_refs": None,          # ruta de las references dentro del shot ("" = no hay)
         "pipeline_dept_case": "upper",  # dropdown Dept: as_is | upper | cap | lower
         "pipeline_task_case": "cap",    # último dropdown (Task / Stage / Folder): as_is | upper | cap | lower
+        "pin_tasks": "",                # tasks de los Workspace Pins («Nombre = SIGLA» por línea; vacío = de fábrica)
         "pipeline_hide_prefix": True,   # dropdowns: sin los 00_ 01_ de las carpetas
         "ws_keep_default_colors": False,  # Reset Default to zero on startup conserva los colores del Default
         "rules_editor_mode": "visual",  # Name rules: visual | text

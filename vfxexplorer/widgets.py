@@ -2101,6 +2101,13 @@ class SettingsDialog(QDialog):
         self.p_loc.setCurrentIndex(max(0, self.p_loc.findData(
             "center" if cfg["pipeline_location"] in (None, "top") else cfg["pipeline_location"])))
         pl.addRow("Show the dropdowns:", self.p_loc)
+        from .quicklist import DEFAULT_PIN_TASKS
+        pl.addRow(_sec_label("WORKSPACE PINS"))
+        self.p_tasks = QPlainTextEdit(cfg["pin_tasks"] or DEFAULT_PIN_TASKS)
+        self.p_tasks.setFixedHeight(130)
+        pl.addRow("Tasks:", self.p_tasks)
+        pl.addRow("", _hint("Right click on a workspace pin › Task. One per line: Name = SHORT (what the pin shows). "
+                            "An empty line separates groups. Empty = the original list."))
         tabs.addTab(pw, "Pipeline")
 
         # --- Colores
@@ -2348,6 +2355,9 @@ class SettingsDialog(QDialog):
         cfg["pipeline_task_case"] = self.p_tcase.currentData()
         cfg["pipeline_hide_prefix"] = self.p_hidepre.isChecked()
         cfg["pipeline_location"] = self.p_loc.currentData()
+        from .quicklist import DEFAULT_PIN_TASKS
+        tasks = self.p_tasks.toPlainText().strip()
+        cfg["pin_tasks"] = "" if tasks == DEFAULT_PIN_TASKS else tasks
         new_p = (cfg["pipeline_root"], cfg["pipeline_prefix"], cfg["pipeline_seq_exclude"],
                  cfg["pipeline_seq_show"], cfg["pipeline_shot_show"], cfg["pipeline_shot_hide"],
                  json.dumps(cfg["pipeline_departments"]), cfg["pipeline_only_depts"])

@@ -304,14 +304,14 @@ class _LibDelegate(QStyledItemDelegate):
 
     def paint(self, p, option, index):
         meta = index.data(Qt.UserRole + 16)        # Workspace Pin con estado: el nombre termina antes de la pastilla
-        if meta and meta.get("status"):
-            from .quicklist import PIN_STATUS
-            st = PIN_STATUS.get(meta["status"])
-            if st:
+        if meta:
+            from .quicklist import pin_meta_width
+            view = self.parent()
+            mw = pin_meta_width(meta, view.font())
+            if mw:
                 from PySide6.QtWidgets import QStyleOptionViewItem
                 option = QStyleOptionViewItem(option)
-                view = self.parent()
-                right = view.viewport().width() - 30 - int(view.fontMetrics().horizontalAdvance(st[0]) * 0.8) - 18
+                right = view.viewport().width() - 30 - mw
                 option.rect.setRight(min(option.rect.right(), right))
         super().paint(p, option, index)
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.71.3
+
+- **Task on workspace pins**: right click › Task (Plate, References, Matchmove, Roto, Model, FX, Comp…). The pin shows it in short, in gray, next to the status; the full name is in the tooltip. The list and the short names are edited in Settings › Pipeline.
+
 ## 0.71.2
 
 - Folders where at least half of the files are videos open in Large icons, like folders with images or sequences already did. A folder where you chose a view keeps it.
