@@ -325,6 +325,88 @@ def test_render_time(tmp):
     w.close()
 
 
+def test_file_notes(tmp):
+    from PySide6.QtWidgets import QMenu
+    from vfxexplorer import marks as tk
+    from vfxexplorer.library import Library
+    d = tmp + "/t"
+    for n in ("a_v001.mp4", "b.nk", "c.txt"):
+        put(f"{d}/{n}")
+    os.makedirs(d + "/dir")
+    w = window(tmp)
+    p = w.active
+    p.navigate(d)
+    pump(lambda: listed(w, d) and len(p.model.items()) == 4)
+    p.set_view("list")
+    es = {e.name: e for e in p.model.items()}
+    T = lambda *n: w._targets([es[x] for x in n])
+    notes = lambda n: w.lib.notes(es[n].key())
+
+    def menu(*names):
+        m = QMenu()
+        tk.fill_menu(w, m, T(*names))
+        sub = m.actions()[0].menu()
+        menu.keep = m, sub
+        return {a.text(): a for a in sub.actions()}
+    menu("a_v001.mp4", "dir")["Rendered"].trigger()
+    menu("a_v001.mp4")["OK"].trigger()
+    assert notes("a_v001.mp4") == ["Rendered", "OK"] and notes("dir") == ["Rendered"]
+    menu("a_v001.mp4", "b.nk", "dir")["Rendered"].trigger()     # no la tenían todos: se pone en los que faltan
+    assert notes("b.nk") == ["Rendered"] and notes("a_v001.mp4").count("Rendered") == 1
+    menu("a_v001.mp4", "b.nk", "dir")["Rendered"].trigger()     # la tenían todos: se saca
+    assert notes("a_v001.mp4") == ["OK"] and notes("b.nk") == notes("dir") == []
+
+    # renombrar el archivo y deshacer: la nota lo sigue
+    assert w.rename_inline(es["a_v001.mp4"], "z_v001.mp4")
+    new = next(e for e in scan_dir(d) if e.name == "z_v001.mp4")
+    assert w.lib.notes(new.key()) == ["OK"]
+    w.op_undo()
+    assert notes("a_v001.mp4") == ["OK"]
+
+    # editor: intercambiar dos nombres, agregar, borrar una en uso
+    w.lib.set_note(T("b.nk"), "CBB", True)
+    w.lib.set_note(T("c.txt"), "Fix", True)
+    w._ask = lambda title, text, buttons, default=None: default
+    ed = tk.NoteEditor(w)
+    row = lambda n: next(ed.list.item(i) for i in range(ed.list.count()) if ed.list.item(i).text() == n)
+    ok, cbb = row("OK"), row("CBB")
+    ok.setText("CBB")
+    cbb.setText("OK")
+    ed.list.setCurrentItem(row("Fix"))
+    ed.delete()
+    ed.add()
+    ed.list.currentItem().setText("  Client   notes ")
+    ed.accept()
+    assert notes("a_v001.mp4") == ["CBB"] and notes("b.nk") == ["OK"] and notes("c.txt") == []
+    names = tk.note_list(w.cfg)
+    assert "Fix" not in names and names[-1] == "Client notes"
+
+    # el resaltador y la pastilla se ven de verdad en la lista
+    w.set_color(T("c.txt"), "#f5d90a")
+    p.refresh()
+    pump(lambda: len(p.model.items()) == 4)
+    end = time.time() + .5
+    pump(lambda: time.time() > end)
+    img = p.list.viewport().grab().toImage()
+
+    def has(name, color):
+        r = p.list.visualRect(next(p.proxy.index(i, 0) for i in range(4) if p.proxy.index(i, 0).data(Qt.EditRole) == name
+                                   or p.proxy.index(i, 0).data() == name))
+        k, c = img.devicePixelRatio(), QColor(color)
+        return any(img.pixelColor(int(x * k), int(r.center().y() * k + dy)) == c
+                   for x in range(r.left(), r.right()) for dy in (-7, -6, -5, 5, 6))
+    vis = {e.name: p.proxy.index(i, 0).data() for i in range(4) for e in [p.model.entries[p.proxy.mapToSource(p.proxy.index(i, 0)).row()]]}
+    assert has(vis["c.txt"], "#f5d90a") and not has(vis["dir"], "#f5d90a")
+    assert has(vis["b.nk"], "#50545c") and not has(vis["c.txt"], "#50545c")
+
+    # queda guardado
+    w.lib.save()
+    assert Library(w.lib.path).notes(es["b.nk"].key()) == ["OK"]
+    menu("a_v001.mp4", "b.nk")["Remove all"].trigger()
+    assert notes("b.nk") == [] and es["b.nk"].key() not in w.lib.items
+    w.close()
+
+
 def test_undo_stack_limit(tmp):
     s = UndoStack()
     for i in range(80):

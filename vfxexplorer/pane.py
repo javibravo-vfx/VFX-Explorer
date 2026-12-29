@@ -934,7 +934,7 @@ class FilePane(QFrame):
         self.list.setSortingEnabled(True)
         self.list.setAlternatingRowColors(True)
         self.list.setIconSize(QSize(18, 18))
-        self.list.setItemDelegate(ListNameDelegate(self.list))
+        self.list.setItemDelegate(ListNameDelegate(self.list, self.app))
         self.list.setup_numbers(self)
         hd = self.list.header()
         hd.setStretchLastSection(True)

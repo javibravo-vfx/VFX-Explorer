@@ -6,12 +6,13 @@ import math
 import json
 
 from PySide6.QtCore import Qt, Signal, QSize, QRect, QRectF, QPointF, QTimer
-from PySide6.QtGui import (QPixmap, QPainter, QColor, QIcon, QPainterPath, QFont, QPen, QPalette,
+from PySide6.QtGui import (QPixmap, QPainter, QColor, QIcon, QPainterPath, QFont, QPen, QPalette, QBrush,
                            QFontMetrics)
 from PySide6.QtWidgets import (QStyledItemDelegate, QStyle, QWidget, QHBoxLayout, QToolButton, QLineEdit,
                                QMenu, QStackedLayout, QDialog, QFormLayout, QVBoxLayout, QLabel, QListWidget,
                                QDialogButtonBox, QComboBox, QSpinBox, QPushButton, QFileDialog, QCheckBox,
-                               QTabWidget, QCompleter, QSizePolicy, QPlainTextEdit, QTreeWidget, QTreeWidgetItem, QAbstractItemView)
+                               QTabWidget, QCompleter, QSizePolicy, QPlainTextEdit, QTreeWidget, QTreeWidgetItem, QAbstractItemView,
+                               QStyleOptionViewItem, QApplication)
 
 from .startup_trace import add_page
 from .core import IS_WIN, human_size, fwd, find_tool, version_label
@@ -991,6 +992,21 @@ class GridDelegate(QStyledItemDelegate):
                 p.setPen(QColor("#fff"))
                 p.drawText(wr, Qt.AlignCenter, warn)
 
+        notes = lib.notes(key)                         # notes, abajo a la izquierda (sobre SEPARATED, si está)
+        if notes:
+            from .marks import paint_pills_left
+            f = QFont(opt.font)
+            f.setPointSizeF(7.0)
+            f.setBold(True)
+            up = QFontMetrics(f).height() + 6 if getattr(e, "split_key", "") else 0
+            vf = QFont(opt.font)                       # a la misma altura que la versión, y sin pisarla
+            vf.setPointSizeF(8.5)
+            vf.setBold(True)
+            vm = QFontMetrics(vf)
+            ver = version_label(e.name) if e.kind != "dir" and not up else ""
+            keep = vm.horizontalAdvance(ver) + 22 if ver else 6
+            paint_pills_left(p, f, notes, th.x() + 4,
+                             th.bottom() - 6 - vm.height() // 2 - up, th.right() - keep)
         if tag:
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(tag))
@@ -1142,40 +1158,76 @@ SPLIT_COLOR = "#e0b450"           # marquita «SEPARATED»: frame de una secuenc
 
 
 class ListNameDelegate(QStyledItemDelegate):
-    """Delegate de la lista: la edición del nombre y la marquita REVIEW."""
+    """Delegate de la lista: la edición del nombre, el resaltador del color y las marquitas (notes, REVIEW…)."""
 
-    def paint(self, p, option, index):
-        super().paint(p, option, index)
-        if index.column() != 0:
-            return
-        e = index.data(ROLE_ENTRY)
-        if e is None:
-            return
+    def __init__(self, view, app=None):
+        super().__init__(view)
+        self.app = app
+
+    def _marks(self, e):
+        """(notes, marquitas) a la derecha del nombre."""
         pills = []
         if getattr(e, "review", False):
-            pills.append(("REVIEW", REVIEW_COLOR, "#111"))
+            pills.append(("REVIEW", REVIEW_COLOR))
         if getattr(e, "split_key", ""):
-            pills.append(("SEPARATED", SPLIT_COLOR, "#2a1d00"))
-        if not pills:
+            pills.append(("SEPARATED", SPLIT_COLOR))
+        notes = self.app.lib.notes(e.key()) if self.app is not None and e.kind not in ("header", "drive") else []
+        return notes, pills
+
+    def _highlight(self, e, index):
+        """El color puesto a mano; si no, el fondo de los Color filters."""
+        if self.app is None or e.kind in ("header", "drive"):
+            return None
+        return self.app.lib.color(e.key()) if e.kind != "dir" else None
+
+    def paint(self, p, option, index):
+        e = index.data(ROLE_ENTRY) if index.column() == 0 else None
+        if e is None:
+            super().paint(p, option, index)
             return
+        notes, pills = self._marks(e)
+        hl = self._highlight(e, index)
+        bg = index.data(Qt.BackgroundRole)
+        if not (notes or pills or hl or bg):
+            super().paint(p, option, index)
+            return
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        style = opt.widget.style() if opt.widget else QApplication.style()
+        tr = style.subElementRect(QStyle.SE_ItemViewItemText, opt, opt.widget)
+        text = opt.text
+        opt.text = ""                                    # fondo, selección e ícono; el nombre va encima del resaltador
+        opt.backgroundBrush = QBrush()
+        style.drawControl(QStyle.CE_ItemViewItem, opt, p, opt.widget)
         p.save()
+        p.setRenderHint(QPainter.Antialiasing)
         f = QFont(option.font)
         f.setPointSizeF(max(6.5, f.pointSizeF() * .72))
-        f.setBold(True)
-        p.setFont(f)
-        fm = QFontMetrics(f)
-        r = option.rect
-        x = r.right() - 4
-        p.setRenderHint(QPainter.Antialiasing)
-        for rl, bg, fg in pills:
-            rw = fm.horizontalAdvance(rl) + 8
-            rr = QRect(x - rw, r.y() + (r.height() - fm.height() - 2) // 2, rw, fm.height() + 2)
+        right = option.rect.right() - 4
+        if notes or pills:
+            from .marks import paint_pills
+            names = [n for n, _ in pills] + notes[::-1]
+            # el nombre conserva al menos la mitad de la columna
+            right = paint_pills(p, f, names, right, option.rect.center().y(), option.rect.center().x(),
+                                solid=dict(pills)) - 2
+        fm = QFontMetrics(opt.font)
+        m = style.pixelMetric(QStyle.PM_FocusFrameHMargin, opt, opt.widget) + 1
+        x = tr.x() + m
+        shown = fm.elidedText(text, opt.textElideMode, max(10, min(tr.right() - m, right) - x))
+        color = opt.palette.color(QPalette.HighlightedText if opt.state & QStyle.State_Selected else QPalette.Text)
+        if hl or bg:
+            c = QColor(hl or bg)
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(bg))
-            p.drawRoundedRect(QRectF(rr), 3, 3)
-            p.setPen(QColor(fg))
-            p.drawText(rr, Qt.AlignCenter, rl)
-            x -= rw + 4
+            p.setBrush(c)
+            h = min(option.rect.height() - 2, fm.height() + 3)
+            p.drawRoundedRect(QRectF(x - 4, option.rect.center().y() - h / 2 + .5, fm.horizontalAdvance(shown) + 8, h), 3, 3)
+            if hl:
+                from .marks import ink
+                color = QColor(ink(hl))
+        p.setFont(opt.font)
+        p.setPen(color)
+        p.drawText(QRect(x, option.rect.y(), option.rect.right() - x, option.rect.height()),
+                   Qt.AlignLeft | Qt.AlignVCenter | Qt.TextSingleLine, shown)
         p.restore()
 
     def createEditor(self, parent, option, index):

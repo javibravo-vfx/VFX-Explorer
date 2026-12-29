@@ -5224,6 +5224,8 @@ class MainWindow(UndoMixin, QMainWindow):
             m.addSeparator()
             targets = self._targets(ents)
             self._color_menu(m, targets)
+            from .marks import fill_menu as notes_menu
+            notes_menu(self, m, targets)
         if ents and self.cfg["library_features"]:
             rm = m.addMenu("Rating")
             for n in range(5, 0, -1):

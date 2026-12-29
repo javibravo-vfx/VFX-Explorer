@@ -104,7 +104,8 @@ class Library:
         if it is None:
             return
         in_coll = any(key in v for v in self.collections.values())
-        if not it.get("tags") and not it.get("rating") and not it.get("color") and not in_coll:
+        if not it.get("tags") and not it.get("rating") and not it.get("color") and not it.get("notes") \
+                and not in_coll:
             del self.items[key]
 
     def set_color(self, targets, color):
@@ -116,6 +117,43 @@ class Library:
             else:
                 it.pop("color", None)
             self._cleanup(key)
+        self.dirty = True
+
+    # notes: marcas cortas de archivos y carpetas (Rendered, OK…); la lista de palabras está en la config
+    def notes(self, key):
+        it = self.items.get(key)
+        return list(it.get("notes", [])) if it else []
+
+    def set_note(self, targets, name, on):
+        """Pone o saca una nota. name None (con on False) = saca todas."""
+        for key, ref in targets:
+            it = self._item(key, ref)
+            cur = [] if name is None else [t for t in it.get("notes", []) if t != name]
+            if on:
+                cur.append(name)
+            if cur:
+                it["notes"] = cur
+            else:
+                it.pop("notes", None)
+            self._cleanup(key)
+        self.dirty = True
+
+    def note_count(self, name):
+        return sum(name in v.get("notes", ()) for v in self.items.values())
+
+    def rename_note(self, old, new):
+        """new "" = borrarla de todos lados."""
+        for k in [k for k, v in self.items.items() if old in v.get("notes", ())]:
+            out = []
+            for t in self.items[k]["notes"]:
+                t = new if t == old else t
+                if t and t not in out:
+                    out.append(t)
+            if out:
+                self.items[k]["notes"] = out
+            else:
+                self.items[k].pop("notes")
+            self._cleanup(k)
         self.dirty = True
 
     def set_rating(self, targets, rating):

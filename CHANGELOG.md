@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.71.5
+
+- **Color label works in the Details list again**, now as a highlighter behind the name (files and sequences; folders keep it on their icon). The background of the Color filters is visible there too.
+- **Notes on files and folders**: right click › Notes, below Color label. To render, Rendered, Re-render, WIP, For review, Sent, Fix, CBB, OK, Final, Hold, Old; several at once, on one item or on the whole selection. They show as gray outlined pills in the list and on the thumbnails. New note… adds one; Edit notes… renames, sorts and deletes. The files are not touched, and notes follow them when they are renamed or moved from the app.
+
 ## 0.71.4
 
 - **Show render time**: right click on a sequence, below «Show frames as separate files». Total time and average per frame, with the slowest and fastest frames; nothing is calculated until you click it. It uses the render time stored in the EXRs when they have it, otherwise the dates of the files. Long pauses are left out and shown apart, and it says so when several machines rendered or when the dates look like those of a copy.

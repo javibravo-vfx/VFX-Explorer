@@ -383,16 +383,12 @@ class EntryModel(QAbstractTableModel):
             cf = self.app.color_filter_for(e)
             if cf and cf[1]:
                 return QColor(cf[1])
-        if role == Qt.BackgroundRole and e.kind != "dir":
-            c = lib.color(e.key())
-            if c:
-                q = QColor(c)
-                q.setAlpha(55)
-                return q
         if role == Qt.TextAlignmentRole and col in (C_FRAMES, C_MISSING, C_SIZE):
             return int(Qt.AlignRight | Qt.AlignVCenter)
         if role == Qt.ToolTipRole:
-            return entry_tooltip(e, lib if self.app.cfg["library_features"] else None)
+            notes = lib.notes(e.key())
+            return entry_tooltip(e, lib if self.app.cfg["library_features"] else None) + \
+                ("\nNotes: " + ", ".join(notes) if notes else "")
         return None
 
     def mimeTypes(self):
