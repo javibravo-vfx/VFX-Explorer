@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.71.4
+
+- **Show render time**: right click on a sequence, below «Show frames as separate files». Total time and average per frame, with the slowest and fastest frames; nothing is calculated until you click it. It uses the render time stored in the EXRs when they have it, otherwise the dates of the files. Long pauses are left out and shown apart, and it says so when several machines rendered or when the dates look like those of a copy.
+
 ## 0.71.3
 
 - **Task on workspace pins**: right click › Task (Plate, References, Matchmove, Roto, Model, FX, Comp…). The pin shows it in short, in gray, next to the status; the full name is in the tooltip. The list and the short names are edited in Settings › Pipeline.

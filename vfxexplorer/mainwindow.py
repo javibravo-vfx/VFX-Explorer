@@ -1629,6 +1629,10 @@ class MainWindow(UndoMixin, QMainWindow):
         d = HashDialog(self, path)
         d.show()
 
+    def show_render_time(self, e):
+        from .rendertime import RenderTimeDialog
+        RenderTimeDialog(self, e).show()
+
     # ---------------- slots del player de la librería
     _SLOT_SCANCODES = ({2: 0, 3: 1, 4: 2, 5: 3},          # Windows: teclas 1-4 de la fila de números
                        {10: 0, 11: 1, 12: 2, 13: 3})     # X11
@@ -5179,6 +5183,7 @@ class MainWindow(UndoMixin, QMainWindow):
                 if len(ents) == 1 and e.kind == "seq":            # esta secuencia, en frames sueltos
                     m.addSeparator()
                     m.addAction("Show frames as separate files", lambda: self.split_seq(e))
+                    m.addAction("Show render time", lambda: self.show_render_time(e))
                 elif len(ents) == 1 and e.kind == "file" and getattr(e, "split_key", ""):
                     m.addSeparator()
                     m.addAction("Group back into sequence", lambda: self.group_seq(e))

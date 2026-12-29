@@ -280,6 +280,51 @@ def test_pin_tasks(tmp):
     w.close()
 
 
+def test_render_time(tmp):
+    from vfxexplorer import rendertime as rt
+    t0 = 1_800_000_000
+    r = rt.analyze({1001 + i: t0 + i * 90 for i in range(100)})
+    assert (r["total"], r["avg"], r["pauses"], r["farm"], r["copied"]) == (9000, 90, 0, False, False)
+    # un cuadro pesado cuenta; una noche parada, no; y rehacer un cuadro al otro día tampoco infla el total
+    times = {1001 + i: t0 + i * 90 + (400 if i >= 50 else 0) + (36000 if i >= 70 else 0) for i in range(100)}
+    times[1010] += 200_000
+    r = rt.analyze(times)
+    assert r["pauses"] == 2 and r["slow"] == (1051, 490) and abs(r["total"] - 9400) <= 180, r
+    # reversa: en orden igual; cuatro máquinas: salteados
+    assert not rt.analyze({1100 - i: t0 + i * 90 for i in range(100)})["farm"]
+    random.seed(5)
+    r = rt.analyze({1001 + i: t0 + i * 25 + random.randint(0, 300) for i in range(100)})
+    assert r["farm"] and r["slow"] is None
+    assert rt.analyze({i: t0 + i * .01 for i in range(50)})["copied"]
+    assert rt.analyze({1: t0})["total"] is None
+    for v, s in (("00:01.50", 1.5), ("01:02:03.5", 3723.5), ("1h 2m 3s", 3723), ("12.5s", 12.5), ("85.2", None), ("", None)):
+        assert rt.parse_dur(v) == s, v
+    for s, v in ((.42, "0.42 s"), (8.44, "8.4 s"), (59.97, "1 min 00 s"), (185, "3 min 05 s"), (8040, "2 h 14 min"), (97200, "1 d 03 h")):
+        assert rt.fmt_dur(s) == v, (s, rt.fmt_dur(s))
+
+    d = tmp + "/r"
+    os.makedirs(d)
+    import OpenImageIO as oiio
+    for i in range(5):
+        spec = oiio.ImageSpec(8, 8, 3, "half")
+        spec.attribute("RenderTime", f"00:{10 + i}.00")            # como lo escribe Blender
+        o = oiio.ImageOutput.create(f"{d}/a.{1001 + i}.exr")
+        o.open(f"{d}/a.{1001 + i}.exr", spec)
+        o.write_image(np.zeros((8, 8, 3), np.float32))
+        o.close()
+        put(f"{d}/b.{1001 + i}.exr")
+        os.utime(f"{d}/b.{1001 + i}.exr", (t0 + i * 60,) * 2)
+    w = window(tmp)
+    es = {e.head: e for e in scan_dir(d)}
+    for head, total, avg in (("a.", "1 min 00 s", "12.0 s"), ("b.", "5 min 00 s", "1 min 00 s")):
+        dlg = rt.RenderTimeDialog(w, es[head])
+        dlg.show()
+        pump(lambda: dlg.text)
+        assert f"Total: {total}\n" in dlg.text and f"Average per frame: {avg}\n" in dlg.text, dlg.text
+        dlg.close()
+    w.close()
+
+
 def test_undo_stack_limit(tmp):
     s = UndoStack()
     for i in range(80):
